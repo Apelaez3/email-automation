@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% block title %}Detalle del caso{% endblock %}
+{% macro hidden() %}<input type="hidden" name="csrf" value="{{ csrf }}">{% endmacro %}
+{% macro route(operation) %}{{ url_for('case_action', case_id=row.id, operation=operation) }}{% endmacro %}
+{% block content %}
+<div class="page-head">
+  <div><a class="back" href="{{ url_for('follow', audit_id=audit.id) }}">← Seguimiento</a>
+  <h1>{{ row.third }}</h1><p>{{ audit.company }} <span class="mid">·</span> Corte {{ audit.cutoff|fecha }} <span class="mid">·</span> {{ row.kind|capitalize }}</p></div>
+  <span class="pill status-{{ row.status }} hero-pill">{{ state_label }}</span>
+</div>
+<div class="mail-strip"><div><span>Buzón de salida</span><strong>{{ row.sender }}</strong></div><div><span>Destinatario externo</span><strong>{{ row.email }}</strong></div><div><span>Buzón de respuesta</span><strong>{{ row.reply }}</strong></div></div>
+<div class="detail-grid">
+  <div class="stack">
+    <section class="panel padded">
+      <div class="section-heading"><div><h2>Carta y autorización</h2><p>{{ row.ext_id or row.id }} <span class="mid">·</span> Excel, fila {{ source.row }}</p></div></div>
+      <div class="document">
+        <div class="file-icon" aria-hidden="true">▤</div>
+        <div><strong>{{ file.name }}</strong><small class="block">{{ 'Versión firmada' if row.signed else 'Carta generada desde Word' }}</small></div>
+        <div class="inline">
+          {% if file.mime == 'application/pdf' or preview %}<a class="button secondary" href="{{ url_for('evidence', file_id=file.id, ver=1) }}" target="_blank" rel="noopener">Abrir vista previa ↗</a>{% endif %}
+          <a class="button secondary" href="{{ url_for('evidence', file_id=file.id) }}">Descargar carta</a>
+        </div>
+      </div>
+      <dl class="facts"><div><dt>Vencimiento</dt><dd>{{ row.due|fecha }}</dd></div><div><dt>Próximo recordatorio</dt><dd>{{ row.next_due|fecha }}</dd></div><div><dt>Próxima acción</dt><dd>{{ next_action }}</dd></div></dl>
+      {% if row.internal_email %}<p class="hint">Contacto del cliente para la firma: {{ row.internal_email }}</p>{% endif %}
+      {% if row.status in ('prepared','ready') and not pending %}
+      <details class="embedded">
+        <summary>Incorporar versión firmada{% if row.require_signature %} (obligatoria){% endif %}</summary>
+        <form action="{{ route('firmar') }}" method="post" enctype="multipart/form-data" class="compact">
+          {{ hidden() }}<label for="signed">Carta firmada en PDF o DOCX (hasta 2,5 MB)</label>
+          <div class="inline"><input id="signed" name="signed" type="file" accept=".pdf,.docx" required><button class="button secondary">Guardar versión firmada</button></div>
+        </form>
+      </details>
+      {% if permitted and audit.role != 'preparer' %}
+        {% if row.status == 'prepared' or row.approved_actor != actor.id %}
+        <form action="{{ route('autorizar') }}" method="post" class="action-form">
+          {{ hidden() }}<input type="hidden" name="file" value="{{ file.id }}"><input type="hidden" name="sha" value="{{ file.sha }}"><input type="hidden" name="email" value="{{ row.email }}">
+          <label class="check"><input type="checkbox" name="checked" value="yes" required> Revisé el adjunto y confirmo el destinatario {{ row.email }}.</label>
+          <button class="button primary">Autorizar envío</button>
+        </form>
+        {% else %}
+        <form action="{{ route('enviar') }}" method="post" class="action-form">
+          {{ hidden() }}<input type="hidden" name="file" value="{{ file.id }}">
+          <p class="hint">Autorizó {{ row.approved_by }} el {{ row.approved_at|fecha }}.</p>
+          <button class="button primary">Enviar {{ 'a bandeja local' if demo else 'por Outlook' }}</button>
+        </form>
+        {% endif %}
+      {% else %}<p class="notice soft">Tu acceso permite preparar la carta. La autorización y el envío requieren permiso para usar este buzón.</p>{% endif %}
+      {% endif %}
+      {% if pending and audit.role != 'preparer' %}
+      <form action="{{ route('conciliar') }}" method="post" class="action-form">{{ hidden() }}<button class="button secondary">Conciliar con el buzón</button></form>
+      {% endif %}
+      {% if row.status == 'bounce' and audit.role != 'preparer' %}
+      <form action="{{ route('contacto') }}" method="post" class="action-form">{{ hidden() }}
+        <label>Nuevo correo externo<input name="email" type="email" required></label><button class="button primary">Corregir contacto</button>
+      </form>
+      {% endif %}
+    </section>
+    {% if outgoing %}
+    <section class="panel padded">
+      <h2>Correos enviados y en proceso</h2>
+      {% for mail in outgoing %}
+      <div class="message">
+        <div class="section-heading"><h3>{{ out_kinds[mail.purpose] }}</h3><span class="pill blue">{{ out_states[mail.state] }}</span></div>
+        <p>{{ mail.sender }} → {{ mail.recipient }} <span class="mid">·</span> {{ (mail.sent_at or mail.requested)|fecha }}</p>
+        <p>Autorizó {{ mail.actor }} <span class="mid">·</span> {{ mail.authorized_at|fecha }}</p>
+        {% if mail.message_id %}<p class="break"><strong>Referencia del mensaje</strong> {{ mail.message_id }}</p>{% endif %}
+        {% if mail.note %}<p class="notice soft">{{ mail.note }}</p>{% endif %}
+        {% if mail.eml %}<a href="{{ url_for('evidence', file_id=mail.eml) }}">Descargar correo y adjunto (.eml)</a>{% endif %}
+      </div>
+      {% endfor %}
+    </section>
+    {% endif %}
+    {% if answers %}
+    <section class="panel padded">
+      <h2>Respuestas y documentos recibidos</h2>
+      {% for mail in answers %}
+      <article class="message">
+        <div class="section-heading"><h3>{{ mail.subject }}</h3><span class="pill purple">{{ categories[mail.kind] }}</span></div>
+        <p>{{ mail.sender }} <span class="mid">·</span> {{ mail.received|fecha }}</p>
+        {% if mail.body %}<p class="pre">{{ mail.body }}</p>{% endif %}
+        <div class="tags"><a href="{{ url_for('evidence', file_id=mail.eml) }}">Correo original (.eml)</a>
+        {% for item in attachments if item.message_id == mail.id %}<a href="{{ url_for('evidence', file_id=item.id) }}">{{ item.name }}</a>{% endfor %}</div>
+      </article>
+      {% endfor %}
+    </section>
+    {% endif %}
+    <section class="panel padded">
+      <h2>Evaluación del auditor</h2>
+      {% if audit.role != 'preparer' and row.status != 'closed' %}
+      <form action="{{ route('evaluar') }}" method="post" class="form-grid">
+        {{ hidden() }}
+        <label>Saldo en libros<input name="book" inputmode="decimal" value="{{ row.book or '' }}"></label>
+        <label>Saldo informado<input name="informed" inputmode="decimal" value="{{ row.informed or '' }}"></label>
+        <label>Moneda<input name="currency" maxlength="3" placeholder="COP" value="{{ row.currency or '' }}"></label>
+        <label>Diferencia (informado − libros)<output>{{ row.difference or '—' }}</output></label>
+        <label class="wide">Observaciones<textarea name="notes" rows="2" maxlength="5000">{{ row.notes or '' }}</textarea></label>
+        {% if row.status in ('review','partial') %}<label class="wide">Información faltante<textarea name="missing" rows="2" maxlength="3000">{{ row.missing or '' }}</textarea></label>{% endif %}
+        <label class="wide">Conclusión<textarea name="conclusion" rows="2" maxlength="5000">{{ row.conclusion or '' }}</textarea></label>
+        {% if row.first_sent %}<label class="check wide"><input type="checkbox" name="sufficient" value="yes"> Confirmo que la evidencia es suficiente para cerrar el caso.</label>{% endif %}
+        <div class="inline wide">
+          <button class="button secondary" name="decision" value="save">Guardar evaluación</button>
+          {% if row.status in ('review','partial') %}<button class="button secondary" name="decision" value="partial">Marcar respuesta parcial</button>{% endif %}
+          {% if row.first_sent %}<button class="button primary" name="decision" value="close">Cerrar caso</button>{% endif %}
+        </div>
+      </form>
+      {% else %}
+      <dl class="facts"><div><dt>Saldo en libros</dt><dd>{{ row.book or '—' }} {{ row.currency or '' }}</dd></div><div><dt>Saldo informado</dt><dd>{{ row.informed or '—' }} {{ row.currency or '' }}</dd></div><div><dt>Diferencia</dt><dd>{{ row.difference or '—' }}</dd></div></dl>
+      {% if row.notes %}<p class="pre">{{ row.notes }}</p>{% endif %}
+      {% if row.missing %}<p class="pre"><strong>Información faltante</strong> {{ row.missing }}</p>{% endif %}
+      {% if row.conclusion %}<p class="pre"><strong>Conclusión</strong> {{ row.conclusion }}</p>{% endif %}
+      {% endif %}
+      {% if row.status == 'partial' and permitted and audit.role != 'preparer' and not pending %}
+      <form action="{{ route('faltantes') }}" method="post" class="action-form">
+        {{ hidden() }}<input type="hidden" name="revision" value="{{ row.last_at }}">
+        <label>Información que se pedirá al tercero<textarea name="missing" rows="2" maxlength="3000" required>{{ row.missing or '' }}</textarea></label>
+        <button class="button primary">Enviar solicitud de faltantes</button>
+      </form>
+      {% endif %}
+    </section>
+  </div>
+  <aside class="stack">
+    {% if demo and row.first_sent and audit.role != 'preparer' %}
+    <section class="panel padded simulator">
+      <h2>Simular una respuesta</h2>
+      <form action="{{ route('simular') }}" method="post" class="stack mini">
+        {{ hidden() }}
+        <label>Ejemplo de bandeja local<select name="kind"><option value="answer">Respuesta completa</option><option value="partial">Respuesta parcial</option><option value="bounce">Rebote</option><option value="auto">Ausencia automática</option><option value="changed">Respuesta de otro remitente</option></select></label>
+        <button class="button secondary">Recibir respuesta ficticia</button>
+      </form>
+    </section>
+    {% endif %}
+    <section class="panel padded">
+      <h2>Responsable</h2>
+      {% if audit.role != 'preparer' %}
+      <form method="post" action="{{ route('responsable') }}" class="stack mini">{{ hidden() }}
+        <label class="sr" for="responsible">Responsable</label><select id="responsible" name="person">{% for item in members %}<option value="{{ item.person }}"{% if item.person == row.owner %} selected{% endif %}>{{ item.label }}</option>{% endfor %}</select>
+        <button class="button secondary">Asignar responsable</button>
+      </form>
+      {% else %}<p>{% for item in members if item.person == row.owner %}{{ item.label }}{% else %}{{ row.owner }}{% endfor %}</p>{% endif %}
+    </section>
+    <section class="panel padded history">
+      <h2>Línea de tiempo</h2>
+      <ol>{% for item in events %}<li><time datetime="{{ item.at }}">{{ item.at|fecha }}</time><h3>{{ item.title }}</h3><p class="actor">{{ item.actor }}</p>
+        {% if item.detail %}<p class="pre break">{{ item.detail }}</p>{% endif %}
+        {% if item.file_id %}<a href="{{ url_for('evidence', file_id=item.file_id) }}">{{ item.name }}</a>{% endif %}
+      </li>{% endfor %}</ol>
+    </section>
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Preparar envío{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><a class="back" href="{{ url_for('home') }}">← Mis auditorías</a><h1>Preparar envío</h1><p>{{ audit.company }} <span class="mid">·</span> Corte {{ audit.cutoff|fecha }}</p></div>
+  <a class="button secondary" href="{{ url_for('follow', audit_id=audit.id) }}">Ir a seguimiento →</a>
+</div>
+<div class="mail-strip"><div><span>Buzón de salida</span><strong>{{ audit.sender }}</strong></div><div><span>Buzón de respuesta</span><strong>{{ audit.reply }}</strong></div><div><span>Categorías habilitadas</span><strong>Clientes y Proveedores</strong></div></div>
+<section class="panel padded">
+  <div class="section-heading"><div><h2>Cargar muestra de Excel</h2><p>Selecciona un archivo .xlsx con los terceros dentro de la tabla <code>tblConfirmaciones</code>.</p></div><a class="button secondary" href="{{ url_for('sample') }}">Descargar muestra ficticia</a></div>
+  <form method="post" enctype="multipart/form-data" action="{{ url_for('upload', audit_id=audit.id) }}" class="upload">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label for="excel">Archivo de muestra</label><input id="excel" type="file" name="excel" required accept=".xlsx">
+    <button class="button primary">Revisar carga</button>
+  </form>
+</section>
+{% if preview is not none %}
+<section class="panel">
+  <div class="section-heading padded"><div><h2>Vista previa de la carga</h2><p>{{ batch.name }} <span class="mid">·</span> {{ preview|length }} filas</p></div>
+    <form method="post" action="{{ url_for('apply_import', audit_id=audit.id, batch_id=batch.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="button primary" {% if preview|rejectattr('errors')|list|length == 0 %}disabled{% endif %}>Aplicar filas válidas</button></form>
+  </div>
+  <div class="table-wrap"><table><thead><tr><th>Fila</th><th>Tercero</th><th>Tipo de carta</th><th>Correo externo</th><th>Validación</th></tr></thead>
+  <tbody>{% for item in preview %}<tr><td>{{ item.number }}</td><td>{{ item.third or '—' }}</td><td>{{ item.kind|capitalize or '—' }}</td><td>{{ item['values'].get('CorreoContacto') or '—' }}</td><td>
+    {% if item.errors %}<span class="pill red">Por corregir</span><ul class="errors">{% for error in item.errors %}<li>{{ error }}</li>{% endfor %}</ul>{% else %}<span class="pill green">Válida</span><small class="block">{{ item.result }}</small>{% endif %}
+  </td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endif %}
+{% set ready_only = request.args.get('filtro') == 'listos' %}
+{% set visible = cases|selectattr('status','equalto','ready')|rejectattr('pending')|list if ready_only else cases %}
+<section class="panel">
+  <div class="section-heading padded"><div><h2>{{ 'Cartas listas para enviar' if ready_only else 'Cartas de la auditoría' }}</h2><p>{{ visible|length }} casos</p></div>{% if ready_only %}<a href="{{ url_for('prepare', audit_id=audit.id) }}">Mostrar todas</a>{% endif %}</div>
+  {% if visible %}
+  <div class="table-wrap"><table><thead><tr><th scope="col">Tercero</th><th scope="col">Tipo</th><th scope="col">Destinatario externo</th><th scope="col">Estado</th><th scope="col">Acción</th></tr></thead>
+  <tbody>{% for item in visible %}<tr>
+    <td><strong>{{ item.third }}</strong>{% if item.ext_id %}<small class="block">{{ item.ext_id }}</small>{% endif %}</td><td>{{ item.kind|capitalize }}</td><td>{{ item.email }}</td>
+    <td><span class="pill status-{{ item.status }}">{{ item.label }}</span></td>
+    <td><a href="{{ url_for('detail', case_id=item.id) }}">{{ 'Revisar carta' if item.status == 'prepared' else 'Abrir caso' }} <span aria-hidden="true">→</span></a></td>
+  </tr>{% endfor %}</tbody></table></div>
+  {% else %}<p class="empty">{{ 'Aún no hay cartas autorizadas.' if ready_only else 'Carga una muestra para generar las primeras cartas.' }}</p>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Acción no disponible{% endblock %}
+{% block content %}
+<section class="panel padded">
+  <h1>Acción no disponible</h1>
+  <p>{{ message }}</p>
+  <a href="{{ url_for('home') }}">Volver a Mis auditorías</a>
+</section>
+{% endblock %}

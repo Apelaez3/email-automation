@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Mis auditorías{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Mis auditorías</h1><p>Selecciona una auditoría para preparar cartas, gestionar vencimientos y revisar respuestas.</p></div>
+  <a class="button primary" href="#nueva">＋ Nueva auditoría</a>
+</div>
+{% if cards %}
+<section class="summary-grid" aria-label="Resumen de trabajo">
+  {% for key, label, empty in (('ready','Listos para enviar','Sin cartas autorizadas'), ('follow','Por hacer seguimiento','Sin vencimientos ni solicitudes en seguimiento'), ('review','Respuestas por revisar','Sin respuestas para evaluar o vincular')) %}
+  <div class="summary {{ key }}">
+    <span>{{ label }}</span><strong>{{ work[key]|length }}</strong>
+    {% if work[key] %}
+    <ul class="work-list">
+      {% for item in work[key][:3] %}<li><a href="{{ item.url }}">{{ item.name }}</a>
+      {% if key != 'ready' %}<small>{{ item.detail }}{% if item.due %} · {{ item.due|fecha }}{% endif %}</small>{% endif %}</li>{% endfor %}
+    </ul>
+    {% else %}<small>{{ empty }}</small>{% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+<section aria-labelledby="audit-title">
+  <h2 id="audit-title">Auditorías disponibles</h2>
+  {% for card in cards %}
+  <article class="panel audit-card">
+    <div class="audit-icon" aria-hidden="true">▤</div>
+    <div class="audit-main">
+      <h3>{{ card.audit.company }}</h3>
+      <p>Corte {{ card.audit.cutoff|fecha }} <span class="mid">·</span> {{ card.count }} casos <span class="mid">·</span> {{ roles[card.audit.role] }}</p>
+      <div class="tags">
+        <a class="pill blue" href="{{ url_for('prepare', audit_id=card.audit.id, filtro='listos') }}">{{ card.ready }} listos</a>
+        <a class="pill amber" href="{{ url_for('follow', audit_id=card.audit.id, filtro='pendientes') }}">{{ card.follow }} por seguir</a>
+        <a class="pill purple" href="{{ url_for('follow', audit_id=card.audit.id, filtro='revision') }}">{{ card.review }} por revisar</a>
+      </div>
+    </div>
+    <div class="inline">
+      <a class="button secondary" href="{{ url_for('follow', audit_id=card.audit.id) }}">Ver seguimiento</a>
+      <a class="button primary" href="{{ url_for('prepare', audit_id=card.audit.id) }}">Preparar envío <span aria-hidden="true">→</span></a>
+    </div>
+  </article>
+  {% else %}
+  <div class="empty">Tus auditorías aparecerán aquí cuando crees una o te asignen acceso.</div>
+  {% endfor %}
+</section>
+<details id="nueva" class="panel disclosure">
+  <summary>Nueva auditoría</summary>
+  <form method="post" action="{{ url_for('create_audit') }}" class="form-grid">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Compañía<input name="company" required maxlength="150" placeholder="Razón social"></label>
+    <label>Fecha de corte<input name="cutoff" type="date" required></label>
+    <label>Buzón de salida<select name="sender">{% for item in senders %}<option>{{ item }}</option>{% endfor %}</select></label>
+    <label>Buzón de respuesta<select name="reply">{% for item in replies %}<option>{{ item }}</option>{% endfor %}</select></label>
+    <label>Plazo inicial en días<input name="wait" type="number" min="1" max="365" value="7" required></label>
+    <label>Intervalo en días<input name="interval" type="number" min="1" max="365" value="5" required></label>
+    <label class="check wide"><input type="checkbox" name="require" value="yes">Exigir carta firmada antes de autorizar</label>
+    <div class="wide"><button class="button primary">Crear auditoría</button></div>
+  </form>
+</details>
+<script src="{{ url_for('static', filename='main.js') }}" defer></script>
+{% endblock %}

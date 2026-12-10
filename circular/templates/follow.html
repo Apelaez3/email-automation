@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Seguimiento{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><a class="back" href="{{ url_for('home') }}">← Mis auditorías</a><h1>Seguimiento</h1><p>{{ audit.company }} <span class="mid">·</span> Corte {{ audit.cutoff|fecha }}</p></div>
+  <div class="inline">
+    {% if audit.role != 'preparer' %}<form method="post" action="{{ url_for('sync', audit_id=audit.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="button secondary">Sincronizar bandeja</button></form>{% endif %}
+    <a class="button primary" href="{{ url_for('export', audit_id=audit.id) }}">Exportar a Excel</a>
+  </div>
+</div>
+<div class="mail-strip"><div><span>Bandeja supervisada</span><strong>{{ audit.reply }}</strong></div><div><span>Plazo inicial</span><strong>{{ audit.wait_days }} días</strong></div><div><span>Intervalo de recordatorios</span><strong>{{ audit.interval_days }} días</strong></div></div>
+<section class="panel">
+  <div class="section-heading padded"><div><h2>Casos</h2><p>{{ cases|length }} de {{ all_count }}</p></div>
+  <nav class="filters" aria-label="Filtrar casos">
+    <a href="{{ url_for('follow', audit_id=audit.id) }}" {% if not selected %}aria-current="page"{% endif %}>Todos</a>
+    <a href="{{ url_for('follow', audit_id=audit.id, filtro='pendientes') }}" {% if selected == 'pendientes' %}aria-current="page"{% endif %}>Por seguir</a>
+    <a href="{{ url_for('follow', audit_id=audit.id, filtro='revision') }}" {% if selected == 'revision' %}aria-current="page"{% endif %}>Por revisar</a>
+  </nav></div>
+  {% if cases %}<div class="table-wrap"><table><thead><tr><th>Tercero / responsable</th><th>Estado</th><th>Vencimiento</th><th>Próxima gestión</th><th>Última gestión</th></tr></thead>
+  <tbody>{% for item in cases %}<tr><td><a href="{{ url_for('detail', case_id=item.id) }}">{{ item.third }}</a><small class="block">{{ item.responsible or item.owner }}</small></td>
+    <td><span class="pill status-{{ item.status }}">{{ item.label }}</span></td><td>{{ item.due|fecha }}</td><td>{{ item.action }}{% if item.next_due %}<small class="block">{{ item.next_due|fecha }}</small>{% endif %}</td><td>{{ item.last_at|fecha }}</td></tr>{% endfor %}</tbody></table></div>
+  {% else %}<p class="empty">No hay casos para este filtro.</p>{% endif %}
+</section>
+{% if manual %}
+<section class="panel padded" id="mensajes">
+  <div class="section-heading"><div><h2>Mensajes para vincular</h2><p>{{ manual|length }} mensajes requieren que revises el remitente y el caso.</p></div></div>
+  {% for mail in manual %}
+  <article class="message"><h3>{{ mail.subject }}</h3><p>{{ mail.sender }} <span class="mid">·</span> {{ mail.received|fecha }}</p><p>{{ mail.manual }}</p>
+    {% if mail.body %}<p class="pre">{{ mail.body }}</p>{% endif %}
+    <a href="{{ url_for('evidence', file_id=mail.eml) }}">Descargar correo original (.eml)</a>
+    <form class="form-grid compact" method="post" action="{{ url_for('link_message', audit_id=audit.id, message_id=mail.id) }}">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Caso<select name="case" required><option value="">Selecciona un caso</option>{% for item in eligible[mail.id] %}<option value="{{ item.id }}">{{ item.company }} · {{ item.third }} · {{ item.email }}</option>{% endfor %}</select></label>
+      <label>Clasificación<select name="kind">{% for key, label in categories.items() %}<option value="{{ key }}"{% if key == mail.kind %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <div class="inline wide"><button class="button primary">Vincular a este caso</button>
+        <button class="button secondary" name="decision" value="dismiss" formnovalidate>Marcar ajeno a la circularización</button></div>
+    </form>
+  </article>
+  {% endfor %}
+</section>
+{% endif %}
+{% if audit.role == 'owner' %}
+<div class="split">
+  <details class="panel disclosure">
+    <summary>Configurar recordatorios</summary>
+    <form method="post" action="{{ url_for('deadlines', audit_id=audit.id) }}" class="form-grid">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Plazo inicial en días<input name="wait" type="number" min="1" max="365" value="{{ audit.wait_days }}" required></label>
+      <label>Intervalo en días<input name="interval" type="number" min="1" max="365" value="{{ audit.interval_days }}" required></label>
+      <div class="wide"><button class="button secondary">Guardar plazos</button></div>
+    </form>
+  </details>
+  <details class="panel disclosure">
+    <summary>Acceso del equipo</summary>
+    <ul class="members">{% for item in members %}<li><span>{{ item.label }}</span><small>{{ roles[item.role] }}</small></li>{% endfor %}</ul>
+    <form method="post" action="{{ url_for('team', audit_id=audit.id) }}" class="form-grid">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      {% if demo %}<label>Integrante<select name="person" required>{% for key,label in demo_users.items() if key != actor.id %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
+      {% else %}<label>Identificador de objeto de Entra<input name="person" required></label><label>Nombre visible<input name="label" maxlength="150"></label>{% endif %}
+      <label>Permiso<select name="role"><option value="preparer">Preparación</option><option value="reviewer">Revisión</option><option value="remove">Retirar acceso</option></select></label>
+      <div class="wide"><button class="button secondary">Actualizar acceso</button></div>
+    </form>
+  </details>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Acceso corporativo{% endblock %}
+{% block content %}
+<section class="panel padded login">
+  <h1>Acceso corporativo</h1>
+  <p>Inicia sesión con tu cuenta de la firma para consultar tus auditorías.</p>
+  <a class="button primary" href="{{ url_for('login', entrar=1) }}">Entrar con Microsoft</a>
+</section>
+{% endblock %}
