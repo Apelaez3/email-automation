@@ -25,13 +25,15 @@ Aplicación local para gestionar confirmaciones externas de auditoría. Reúne e
 
 ### Primer acceso y cuentas
 
-1. Abre la beta y sigue la pantalla **Crear el primer administrador**. El aplicativo crea `primer-administrador.txt` en la carpeta de datos e indica su ruta. Si se abre el EXE de Windows, la carpeta es `%LOCALAPPDATA%\Crowe\Auditoria`. Con los iniciadores por script, se usa la carpeta de la beta o la ruta configurada en `CROWE_DATA_DIR`.
-2. Copia el código del archivo, elige un usuario y crea una contraseña de 15 a 128 caracteres. El código deja de servir cuando se crea la primera cuenta. Inicia sesión con esa cuenta.
-3. En **Usuarios**, crea las cuentas con contraseña temporal y asigna los permisos necesarios. Cada persona debe cambiar su contraseña temporal al entrar. Los administradores pueden restablecer contraseñas, reactivar cuentas y revisar los permisos asignados.
+Con **`CroweAuditoria.exe`**, haz doble clic y, si es la primera apertura de ese perfil de Windows, sigue la ventana **Crea tu cuenta de administrador**. Elige un usuario, escribe una contraseña de 15 a 128 caracteres y repítela. Al pulsar **Crear cuenta y abrir**, se abre el navegador para iniciar sesión. Los datos quedan en `%LOCALAPPDATA%\Crowe\Auditoria`. Si el perfil ya tiene usuarios de la beta, se abre directamente el inicio de sesión con las cuentas existentes.
+
+Con los iniciadores **por script**, el primer inicio sigue mostrando **Crear el primer administrador** en el navegador. Abre el archivo `primer-administrador.txt` en la ruta que indica la pantalla y pega su código de un solo uso. Con estos iniciadores se utiliza la carpeta de la beta o la ruta configurada en `CROWE_DATA_DIR`.
+
+En **Usuarios**, crea las cuentas con contraseña temporal y asigna los permisos necesarios. Cada persona debe cambiar su contraseña temporal al entrar. Los administradores pueden restablecer contraseñas, reactivar cuentas y revisar los permisos asignados.
 
 Los permisos de consulta, preparación, descarga y envío manual se aplican por cuenta en toda la base de esa instalación. La sincronización manual necesita permiso de envío porque también puede disparar recordatorios. Los administradores tienen todos los permisos, incluida la administración de usuarios. Cambiar permisos, desactivar una cuenta o restablecer su contraseña cierra las sesiones de esa cuenta. Las sesiones vencen a las ocho horas. Los recordatorios automáticos siguen sujetos a la configuración de la beta y a la cuenta de Outlook del encargo.
 
-Si ya tienes una instalación, abre la versión actualizada con la misma carpeta de datos. Las cuentas se guardan junto con los encargos en `prueba.sqlite` y entran en el mismo respaldo. Para distribuir el acceso con el EXE, recompila con `COMPILAR_WINDOWS.bat`.
+Si ya tienes una instalación, abre la versión actualizada con la misma carpeta de datos. Las cuentas se guardan junto con los encargos en `prueba.sqlite` y entran en el mismo respaldo. Para distribuir el asistente, recompila `dist\CroweAuditoria.exe` en Windows con `COMPILAR_WINDOWS.bat` y una instalación de Python con Tcl/Tk. [Verificación de Tkinter en Python](https://docs.python.org/3/library/tkinter.html)
 
 ## Guía de uso
 

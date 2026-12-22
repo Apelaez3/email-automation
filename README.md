@@ -2,6 +2,8 @@
 
 Aplicación web en español para preparar, enviar y seguir confirmaciones de **Clientes, Proveedores, Abogados, Bancos, Inversiones, Seguros y Vinculados**. Usa una muestra de Excel y las plantillas Word de la firma. En cada caso queda registrada la carta autorizada, el correo enviado, las respuestas recibidas y la conclusión del auditor.
 
+[Guía técnica del aplicativo](docs/guia-tecnica-circularizaciones.md) · [Manual rápido para auditores (PDF)](output/pdf/manual-rapido-circularizaciones-crowe.pdf)
+
 | Si quieres… | Usa… |
 | --- | --- |
 | Practicar en tu equipo | La [instalación local](#instalación-local-por-auditor). Cada equipo tiene sus propios casos y una bandeja de prueba. |

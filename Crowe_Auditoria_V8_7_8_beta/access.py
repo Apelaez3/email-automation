@@ -67,11 +67,31 @@ def password_hash(password):
     return generate_password_hash(password, method=PASSWORD_METHOD)
 
 
-def username_field():
-    username = request.form.get('username', '').strip().lower()
+def normalize_username(value):
+    username = value.strip().lower()
     if not re.fullmatch(r'[a-z0-9][a-z0-9._-]{2,39}', username):
         raise ValueError('Usa entre 3 y 40 letras sin tilde, números, puntos, guiones o guiones bajos.')
     return username
+
+
+def username_field():
+    return normalize_username(request.form.get('username', ''))
+
+
+def has_local_users(connection):
+    return connection.execute('SELECT 1 FROM app_users LIMIT 1').fetchone() is not None
+
+
+def create_first_administrator(connection, username, password, repeated):
+    username = normalize_username(username)
+    if password != repeated:
+        raise ValueError('Las contraseñas deben coincidir.')
+    digest = password_hash(password)
+    return bool(connection.execute(
+        """INSERT INTO app_users (username,password_hash,administrator,enabled,permissions,change_required)
+           SELECT ?,?,1,1,'',0 WHERE NOT EXISTS (SELECT 1 FROM app_users)""",
+        (username, digest),
+    ).rowcount)
 
 
 def permission_fields():
@@ -148,7 +168,10 @@ def install_access(app, database, data_directory):
     def login():
         with database() as connection:
             ensure_access(connection)
-            if not connection.execute("SELECT 1 FROM app_users LIMIT 1").fetchone():
+            if not has_local_users(connection):
+                if app.config.get('DESKTOP_SETUP'):
+                    return render_template('access_form.html', title='Configuración pendiente',
+                                           message='Cierra y vuelve a abrir CroweAuditoria.exe para crear tu cuenta.'), 503
                 return redirect(url_for('access.setup'))
         if request.method == 'POST':
             with login_lock:
@@ -188,12 +211,14 @@ def install_access(app, database, data_directory):
 
     @bp.route('/acceso/configurar', methods=['GET', 'POST'])
     def setup():
+        if app.config.get('DESKTOP_SETUP'):
+            return redirect(url_for('access.login'))
         path = data_directory() / SETUP_FILE
         message = ''
         with login_lock, database() as connection:
             ensure_access(connection)
             connection.execute('BEGIN IMMEDIATE')
-            if connection.execute("SELECT 1 FROM app_users LIMIT 1").fetchone():
+            if has_local_users(connection):
                 return redirect(url_for('access.login'))
             try:
                 if not path.exists() or not path.stat().st_size:
@@ -204,12 +229,8 @@ def install_access(app, database, data_directory):
                     code = request.form.get('code', '').strip().encode('utf-8')
                     if not compare_digest(code, path.read_bytes().strip()):
                         raise ValueError('El código de configuración es incorrecto.')
-                    username = username_field()
-                    password = request.form.get('password', '')
-                    if password != request.form.get('repeat', ''):
-                        raise ValueError('Las contraseñas deben coincidir.')
-                    connection.execute('INSERT INTO app_users VALUES (?,?,1,1,?,0)',
-                                       (username, password_hash(password), ''))
+                    create_first_administrator(connection, request.form.get('username', ''),
+                                               request.form.get('password', ''), request.form.get('repeat', ''))
             except (OSError, ValueError) as exc:
                 message = ('Revisa el permiso de escritura de la carpeta de datos.'
                            if isinstance(exc, OSError) else str(exc))
