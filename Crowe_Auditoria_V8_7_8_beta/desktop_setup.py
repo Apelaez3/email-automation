@@ -2,7 +2,8 @@
 import logging
 import sqlite3
 
-from access import SETUP_FILE, create_first_administrator, ensure_access, has_local_users
+from access import (PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, SETUP_FILE, create_first_administrator,
+                    ensure_access, has_local_users)
 
 
 def complete_first_launch(database, data_directory):
@@ -50,7 +51,7 @@ def show_wizard(save_account):
         entry.grid(sticky='ew', pady=(4, 11))
         fields.append(entry)
 
-    ttk.Label(panel, text='Usa entre 15 y 128 caracteres para la contraseña.').grid(sticky='w')
+    ttk.Label(panel, text=f'Usa entre {PASSWORD_MIN_LENGTH} y {PASSWORD_MAX_LENGTH} caracteres para la contraseña.').grid(sticky='w')
     message = tk.StringVar(window)
     ttk.Label(panel, textvariable=message, foreground='#9e2424', wraplength=370).grid(sticky='w', pady=(6, 10))
     buttons = ttk.Frame(panel)

@@ -25,7 +25,7 @@ Aplicación local para gestionar confirmaciones externas de auditoría. Reúne e
 
 ### Primer acceso y cuentas
 
-Con **`CroweAuditoria.exe`**, haz doble clic y, si es la primera apertura de ese perfil de Windows, sigue la ventana **Crea tu cuenta de administrador**. Elige un usuario, escribe una contraseña de 15 a 128 caracteres y repítela. Al pulsar **Crear cuenta y abrir**, se abre el navegador para iniciar sesión. Los datos quedan en `%LOCALAPPDATA%\Crowe\Auditoria`. Si el perfil ya tiene usuarios de la beta, se abre directamente el inicio de sesión con las cuentas existentes.
+Con **`CroweAuditoria.exe`**, haz doble clic y, si es la primera apertura de ese perfil de Windows, sigue la ventana **Crea tu cuenta de administrador**. Elige un usuario, escribe una contraseña de 8 a 128 caracteres y repítela. Al pulsar **Crear cuenta y abrir**, se abre el navegador para iniciar sesión. Los datos quedan en `%LOCALAPPDATA%\Crowe\Auditoria`. Si el perfil ya tiene usuarios de la beta, se abre directamente el inicio de sesión con las cuentas existentes.
 
 Con los iniciadores **por script**, el primer inicio sigue mostrando **Crear el primer administrador** en el navegador. Abre el archivo `primer-administrador.txt` en la ruta que indica la pantalla y pega su código de un solo uso. Con estos iniciadores se utiliza la carpeta de la beta o la ruta configurada en `CROWE_DATA_DIR`.
 

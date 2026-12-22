@@ -24,15 +24,15 @@
       {% if form == 'setup' %}
       <label>Código de configuración<input name="code" type="password" required maxlength="128" autocomplete="off"></label>
       {% elif form == 'password' %}
-      <label>Contraseña actual<input name="current" type="password" required maxlength="128" autocomplete="current-password"></label>
+      <label>Contraseña actual<input name="current" type="password" required maxlength="{{ password_max_length }}" autocomplete="current-password"></label>
       {% endif %}
       <label>{{ 'Contraseña' if form == 'login' else 'Contraseña nueva' }}
-        <input name="password" type="password" required maxlength="128"
-               {% if form == 'login' %}autocomplete="current-password"{% else %}autocomplete="new-password" minlength="15"{% endif %}>
+        <input name="password" type="password" required maxlength="{{ password_max_length }}"
+               {% if form == 'login' %}autocomplete="current-password"{% else %}autocomplete="new-password" minlength="{{ password_min_length }}"{% endif %}>
       </label>
       {% if form != 'login' %}
-      <label>Repetir contraseña<input name="repeat" type="password" required minlength="15" maxlength="128" autocomplete="new-password"></label>
-      <p class="access-hint">Usa entre 15 y 128 caracteres.</p>
+      <label>Repetir contraseña<input name="repeat" type="password" required minlength="{{ password_min_length }}" maxlength="{{ password_max_length }}" autocomplete="new-password"></label>
+      <p class="access-hint">Usa entre {{ password_min_length }} y {{ password_max_length }} caracteres.</p>
       {% endif %}
       <button>{{ {'setup': 'Crear administrador', 'password': 'Guardar contraseña', 'login': 'Entrar'}[form] }}</button>
     </form>

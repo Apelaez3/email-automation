@@ -20,13 +20,15 @@ class DesktopSetupTests(unittest.TestCase):
         data_patch = patch.object(project, 'DATA', self.data)
         data_patch.start()
         self.addCleanup(data_patch.stop)
-        self.password = 'Una frase ficticia para primera apertura'
+        self.password = 'Prueba08'
 
     def test_native_wizard_creates_one_administrator_and_reuses_it(self):
         code = self.data / SETUP_FILE
         code.write_text('código antiguo ficticio', encoding='utf-8')
 
         def fill_in_wizard(save):
+            with self.assertRaisesRegex(ValueError, '8 y 128'):
+                save('auditor', 'Prueba7', 'Prueba7')
             with self.assertRaisesRegex(ValueError, 'coincidir'):
                 save('auditor', self.password, 'contraseña diferente')
             save('auditor', self.password, self.password)

@@ -43,6 +43,8 @@ SESSION_FIELD = 'beta_access_session'
 SESSION_SECONDS = 8 * 60 * 60
 SETUP_FILE = 'primer-administrador.txt'
 PASSWORD_METHOD = 'scrypt:131072:8:1'
+PASSWORD_MIN_LENGTH = 8
+PASSWORD_MAX_LENGTH = 128
 DUMMY_HASH = generate_password_hash(secrets.token_urlsafe(32), method=PASSWORD_METHOD)
 
 
@@ -62,8 +64,8 @@ def token_hash(token):
 
 
 def password_hash(password):
-    if not 15 <= len(password) <= 128:
-        raise ValueError('Usa entre 15 y 128 caracteres para la contraseña.')
+    if not PASSWORD_MIN_LENGTH <= len(password) <= PASSWORD_MAX_LENGTH:
+        raise ValueError(f'Usa entre {PASSWORD_MIN_LENGTH} y {PASSWORD_MAX_LENGTH} caracteres para la contraseña.')
     return generate_password_hash(password, method=PASSWORD_METHOD)
 
 
@@ -114,6 +116,8 @@ def install_access(app, database, data_directory):
     login_lock = Lock()
     app.config['SESSION_REFRESH_EACH_REQUEST'] = False
     app.jinja_env.globals['can_access'] = allowed
+    app.jinja_env.globals.update(password_min_length=PASSWORD_MIN_LENGTH,
+                                 password_max_length=PASSWORD_MAX_LENGTH)
 
     def public_asset():
         return request.endpoint == 'static' and request.view_args['filename'] in PUBLIC_ASSETS
@@ -189,7 +193,7 @@ def install_access(app, database, data_directory):
                     user = connection.execute("""SELECT password_hash,change_required FROM app_users
                                                   WHERE username=? AND enabled=1""", (username,)).fetchone()
                 proof = user[0] if user else DUMMY_HASH
-                verified = len(password) <= 128 and check_password_hash(proof, password)
+                verified = len(password) <= PASSWORD_MAX_LENGTH and check_password_hash(proof, password)
                 if user and verified:
                     token = secrets.token_urlsafe(32)
                     with database() as connection:
@@ -259,7 +263,7 @@ def install_access(app, database, data_directory):
             user = g.access_user
             current = request.form.get('current', '')
             new = request.form.get('password', '')
-            if len(current) > 128 or not check_password_hash(user['password_hash'], current):
+            if len(current) > PASSWORD_MAX_LENGTH or not check_password_hash(user['password_hash'], current):
                 message = 'La contraseña actual es incorrecta.'
             elif new == current or new != request.form.get('repeat', ''):
                 message = 'Usa una contraseña nueva y repítela para confirmarla.'

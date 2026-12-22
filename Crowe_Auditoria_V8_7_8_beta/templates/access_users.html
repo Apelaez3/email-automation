@@ -23,7 +23,7 @@
     <form method="post" class="access-form">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
       <label>Usuario<input name="username" required minlength="3" maxlength="40" autocomplete="off" autocapitalize="none"></label>
-      <label>Contraseña temporal<input name="password" type="password" required minlength="15" maxlength="128" autocomplete="new-password"></label>
+      <label>Contraseña temporal<input name="password" type="password" required minlength="{{ password_min_length }}" maxlength="{{ password_max_length }}" autocomplete="new-password"></label>
       {{ permission_options(['read']) }}
       <button>Crear cuenta</button>
     </form>
@@ -47,7 +47,7 @@
       {% if account.username != g.access_user.username %}
       <form method="post" action="{{ url_for('access.update_user', username=account.username) }}" class="access-form">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-        <label>Nueva contraseña temporal<input name="password" type="password" required minlength="15" maxlength="128" autocomplete="new-password"></label>
+        <label>Nueva contraseña temporal<input name="password" type="password" required minlength="{{ password_min_length }}" maxlength="{{ password_max_length }}" autocomplete="new-password"></label>
         <button name="action" value="reset">Restablecer contraseña</button>
       </form>
       {% endif %}
