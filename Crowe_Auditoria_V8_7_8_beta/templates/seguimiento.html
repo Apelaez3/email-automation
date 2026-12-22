@@ -1,4 +1,18 @@
-<meta charset="utf-8"><style>body{font:15px system-ui;background:#eef2f7;color:#18304c;margin:0}header{background:#18304c;color:white;padding:24px 5%}main{padding:25px}table{background:white;border-collapse:collapse;width:100%}td,th{padding:9px;border-bottom:1px solid #ddd}button{padding:9px}section{background:white;padding:20px;margin:15px 0}pre{white-space:pre-wrap}.resumen-conteos tr > :not(:first-child){text-align:right}</style><link rel="stylesheet" href="/static/v81.css"><header><img src="/static/crowe_transparente.png" style="float:left;width:180px;margin:12px 24px 0 0;border-radius:4px"><h1>Circularizaciones | Auditoría</h1>Versión {{ app_version }} · Flujo unificado · Gestión de confirmaciones externas{% include 'access_bar.html' %}</header><main><a href="/confirmaciones?cliente={{k|urlencode}}">Volver a cartas del encargo</a><h2>Seguimiento por encargo</h2><p>{% if edit_id and can_access('edit') %}<a href="{{url_for('editar',id=edit_id)}}">Editar encargo</a> · {% endif %} <a href="/seguimiento?cliente={{k|urlencode}}">Actualizar tablero</a></p><form><select name="cliente"><option value="">Seleccione encargo</option>{% for c in clients %}<option {% if c==k %}selected{% endif %}>{{c}}</option>{% endfor %}</select><button>Consultar</button></form>
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seguimiento · Circularizaciones Crowe</title>
+<link rel="stylesheet" href="/static/v81.css">
+<header><img src="/static/crowe_transparente.png" style="float:left;width:180px;margin:12px 24px 0 0;border-radius:4px"><h1>Circularizaciones | Auditoría</h1>Versión {{ app_version }} · Gestión de confirmaciones externas{% include 'access_bar.html' %}</header>
+<main class="follow-page">
+  <a href="/confirmaciones?cliente={{k|urlencode}}">Volver a cartas del encargo</a>
+  <h2>Seguimiento por encargo</h2>
+  <p>{% if edit_id and can_access('edit') %}<a href="{{url_for('editar',id=edit_id)}}">Editar encargo</a> · {% endif %}<a href="/seguimiento?cliente={{k|urlencode}}">Actualizar tablero</a></p>
+  <form class="follow-picker">
+    <select name="cliente" aria-label="Encargo"><option value="">Seleccione encargo</option>{% for c in clients %}<option {% if c==k %}selected{% endif %}>{{c}}</option>{% endfor %}</select>
+    <button>Consultar</button>
+  </form>
 <section aria-label="Estado de sincronización">
   <h2>Sincronización de Outlook</h2>
   {% if sync.available %}
@@ -23,23 +37,133 @@
     <p>La sincronización de Outlook no está disponible en esta plataforma.</p>
   {% endif %}
 </section>
-<section><div class="metrics">{% for label,v in ziplabels %}<div><small>{{label}}</small><strong>{{v}}</strong></div>{% endfor %}<div><small>Tasa de respuesta</small><strong>{{rate}}%</strong></div></div><table class="resumen-conteos"><tr><th>Tipo</th><th>Total</th><th>Enviadas</th><th>Respondidas</th><th>Sin respuesta</th><th>Sin enviar</th></tr>{% for row in by %}<tr>{% for v in row %}<td>{{v}}</td>{% endfor %}</tr>{% endfor %}</table>{% if can_access('download') %}<a href="/informe?cliente={{k|urlencode}}">Exportar Excel</a>{% endif %}</section>{% if k %}<div style="overflow-x:auto"><table><tr><th>ID</th><th>Tipo</th><th>Tercero</th><th>Envío 1</th><th>Envío 2</th><th>Envío 3</th><th>Envíos</th><th>Fecha respuesta</th><th>Estado / acción</th><th>Observación</th></tr>{% for i,d,(e,r,n,b) in rows %}{% set f,o,v=meta.get(i,(r,'','')) %}
-    {% set messages=received.get(i,()) %}
-    {% set suggested=messages|selectattr('tipo','equalto','respuesta')|selectattr('evidencia')|first|default(none) %}
-    <tr><td>{{i}}</td><td>{{d['TIPO DE CARTA']}}</td><td>{{d.NombreTercero}}</td>{% for j in range(3) %}<td>{{e[j].fecha|replace('T',' ') if e|length>j else '—'}}</td>{% endfor %}<td>{{e|length}}</td><td>{% if e and can_access('edit') %}<input form="r{{loop.index}}" type="date" name="fecha" value="{{r or (suggested.fecha[:10] if suggested else '')}}" required>{% else %}—{% endif %}</td><td>{{status(e,r,n,b,messages)}}{% if e and n!='Anulada' %}<form id="r{{loop.index}}" method="post" action="{{url_for('respuesta',id=i)}}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="cliente" value="{{k}}"><button>{{'Actualizar fecha' if r else 'Marcar respondida'}}</button></form>{% endif %}<small>{{o}}</small>{% if not r and n!='Anulada' %}<details><summary>Corregir o anular</summary><form method="post" action="{{url_for('correct_recipient',id=i)}}"><input type="hidden" name="_csrf_token" value="{{csrf_token()}}"><input type="hidden" name="cliente" value="{{k}}"><input name="email" value="{{d.CorreoContacto}}"><label><input type="checkbox" name="approve_email" value="1">Autorizo correo sospechoso o DNS no verificable</label><button name="action" value="edit">Corregir correo</button><button name="action" value="cancel" onclick="return confirm('¿Eliminar o anular registro?')">{{'Anular' if e else 'Eliminar'}}</button></form></details>{% endif %}</td>
-    <td>{{n|replace(v,'') if v else n}}<br>{{d.CorreoContacto}}<p class="error">{{email_issue(d.CorreoContacto,approved=d.get('_correo_autorizado')==d.CorreoContacto)}}</p>
-    {% if v and can_access('download') %}<br>{{f|replace('T',' ')}} · Remitente sin registrar · <a href="{{url_for('evidence_file',id=i,name=v)}}">Consultar respuesta anterior (.msg)</a>{% endif %}
-    {% if messages %}
-    <ul>
-      {% for message in messages %}
-      <li>{{received_labels[message.tipo]}} · {{message.fecha|replace('T',' ')}} · {{message.remitente}}
-        {% if message.evidencia and can_access('download') %}
-        · <a href="{{url_for('evidence_file',id=i,name=message.evidencia)}}">Consultar correo (.msg)</a>
-        {% elif not message.evidencia %}
-        · Evidencia pendiente de archivo
-        {% endif %}
-      </li>
+<section>
+  <div class="metrics">{% for label,v in ziplabels %}<div><small>{{label}}</small><strong>{{v}}</strong></div>{% endfor %}<div><small>Tasa de respuesta</small><strong>{{rate}}%</strong></div></div>
+  <details class="follow-breakdown">
+    <summary>Desglose por tipo de carta</summary>
+    <div class="follow-scroll">
+      <table class="resumen-conteos">
+        <thead><tr><th scope="col">Tipo</th><th scope="col">Total</th><th scope="col">Enviadas</th><th scope="col">Respondidas</th><th scope="col">Sin respuesta</th><th scope="col">Sin enviar</th></tr></thead>
+        <tbody>{% for row in by %}<tr>{% for v in row %}<td>{{v}}</td>{% endfor %}</tr>{% endfor %}</tbody>
+      </table>
+    </div>
+  </details>
+  {% if can_access('download') %}<a href="/informe?cliente={{k|urlencode}}">Exportar Excel</a>{% endif %}
+</section>
+{% if k %}
+{% set can_edit = can_access('edit') %}
+{% set can_download = can_access('download') %}
+<section class="follow-cases" aria-labelledby="follow-cases-title">
+  <h2 id="follow-cases-title">Circularizaciones</h2>
+  {% if not rows %}
+  <p>Aún no hay circularizaciones para este encargo.</p>
+  {% else %}
+  <table class="follow-table" role="table" aria-labelledby="follow-cases-title">
+    <thead role="rowgroup"><tr role="row">
+      <th scope="col" class="follow-third" role="columnheader">Tercero</th>
+      <th scope="col" role="columnheader">Envíos</th>
+      <th scope="col" role="columnheader">Fecha de respuesta</th>
+      <th scope="col" class="follow-state" role="columnheader">Estado y detalles</th>
+    </tr></thead>
+    <tbody role="rowgroup">
+      {% for i,d,(e,r,n,b) in rows %}
+      {% set f,o,v=meta.get(i,(r,'','')) %}
+      {% set messages=received.get(i,()) %}
+      {% set state=status(e,r,n,b,messages) %}
+      {% set problem=email_issue(d.CorreoContacto,approved=d.get('_correo_autorizado')==d.CorreoContacto) %}
+      <tr role="row">
+        <th scope="row" role="rowheader">
+          <strong>{{ d.NombreTercero }}</strong>
+          <small class="follow-secondary">{{ i }} · {{ d['TIPO DE CARTA'] }}</small>
+        </th>
+        <td role="cell">
+          <span class="follow-mobile-label">Envíos</span>
+          <strong>{{ e|length }}</strong>
+          {% if e %}<small class="follow-secondary">Último: {{ e[-1].fecha|replace('T',' ') }}</small>{% endif %}
+        </td>
+        <td role="cell">
+          <span class="follow-mobile-label">Fecha de respuesta</span>
+          {{ r or '—' }}
+        </td>
+        <td role="cell" class="follow-cell-state">
+          <span class="follow-status{% if state=='Respondida' %} follow-status-done{% elif state not in ('Sin respuesta','Sin enviar','Anulada') %} follow-status-review{% endif %}">{{ state }}</span>
+          {% if problem %}<small class="follow-secondary error">Revisar correo</small>{% endif %}
+          <details class="follow-details">
+            <summary aria-label="Ver detalles de {{ d.NombreTercero }}, {{ i }}">Ver detalles</summary>
+            <div class="follow-detail-content">
+              <div>
+                <small class="follow-secondary">Destinatario</small>
+                {{ d.CorreoContacto }}
+                {% if problem %}<p class="error">{{ problem }}</p>{% endif %}
+                {% if n and n!=state %}<p>{{ n|replace(v,'') if v else n }}</p>{% endif %}
+              </div>
+              {% if e %}
+              <div>
+                <h3>Historial de envíos</h3>
+                <ol>
+                  {% for send in e %}
+                  <li>{{ send.fecha|replace('T',' ') }}{% if send.evidencia and can_download %} · <a href="{{url_for('evidence_file',id=i,name=send.evidencia)}}">Evidencia envío {{loop.index}}</a>{% endif %}</li>
+                  {% endfor %}
+                </ol>
+              </div>
+              {% endif %}
+              {% if messages or o or (v and can_download) %}
+              <div>
+                <h3>Respuestas</h3>
+                {% if o %}<p>Origen: {{ o }}</p>{% endif %}
+                {% if v and can_download %}<p>{{ f|replace('T',' ') }} · Remitente sin registrar · <a href="{{url_for('evidence_file',id=i,name=v)}}">Consultar respuesta anterior (.msg)</a></p>{% endif %}
+                {% if messages %}
+                <ul>
+                  {% for message in messages %}
+                  <li>
+                    {{ received_labels[message.tipo] }}
+                    <small class="follow-secondary">{{ message.fecha|replace('T',' ') }} · {{ message.remitente }}</small>
+                    {% if message.evidencia and can_download %}
+                    <a href="{{url_for('evidence_file',id=i,name=message.evidencia)}}">Consultar correo (.msg)</a>
+                    {% elif not message.evidencia %}
+                    <small>Evidencia pendiente de archivo</small>
+                    {% endif %}
+                  </li>
+                  {% endfor %}
+                </ul>
+                {% endif %}
+              </div>
+              {% endif %}
+              {% if can_edit and n!='Anulada' %}
+                {% if e %}
+                {% set suggested=messages|selectattr('tipo','equalto','respuesta')|selectattr('evidencia')|first|default(none) %}
+                <form class="follow-row-form" method="post" action="{{url_for('respuesta',id=i)}}">
+                  <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="cliente" value="{{ k }}">
+                  <label>Fecha de respuesta<input type="date" name="fecha" value="{{r or (suggested.fecha[:10] if suggested else '')}}" required></label>
+                  <button>{{ 'Actualizar fecha' if r else 'Marcar respondida' }}</button>
+                </form>
+                {% endif %}
+                {% if not r %}
+                <details class="follow-correction">
+                  <summary>Corregir o anular</summary>
+                  <form class="follow-row-form" method="post" action="{{url_for('correct_recipient',id=i)}}">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="cliente" value="{{ k }}">
+                    <label>Correo del destinatario<input type="email" name="email" value="{{ d.CorreoContacto }}"></label>
+                    <label class="follow-checkbox"><input type="checkbox" name="approve_email" value="1"> Autorizo correo sospechoso o DNS no verificable</label>
+                    <div class="follow-buttons">
+                      <button name="action" value="edit">Corregir correo</button>
+                      <button class="follow-danger" name="action" value="cancel" formnovalidate onclick="return confirm('¿Eliminar o anular registro?')">{{'Anular' if e else 'Eliminar'}}</button>
+                    </div>
+                  </form>
+                </details>
+                {% endif %}
+              {% endif %}
+            </div>
+          </details>
+        </td>
+      </tr>
       {% endfor %}
-    </ul>
-    {% endif %}
-    {% for x in e %}{% if x.evidencia and can_access('download') %}<br><a href="{{url_for('evidence_file',id=i,name=x.evidencia)}}">Evidencia envío {{loop.index}}</a>{% endif %}{% endfor %}</td></tr>{% endfor %}</table></div>{% endif %}</main>
+    </tbody>
+  </table>
+  {% endif %}
+</section>
+{% endif %}
+</main>
+</html>
