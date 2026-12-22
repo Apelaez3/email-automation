@@ -15,6 +15,7 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 from time import sleep
 from uuid import UUID
+from zipfile import ZIP_DEFLATED, ZipFile
 from zoneinfo import ZoneInfo
 
 from authlib.integrations.base_client.errors import OAuthError
@@ -25,11 +26,13 @@ from werkzeug.exceptions import Forbidden, NotFound
 from werkzeug.utils import secure_filename
 
 from .mail import Graph, GraphError, MailService, simulate
-from .office import ROOT, Issue, address, export_rows, office_zip, worksheet_rows
+from .office import (DATES, LETTER_DEFAULTS, ROOT, THIRD_FIELDS, TYPES, Issue, address, export_rows,
+                     office_zip, read_date, with_letter_defaults, worksheet_rows)
 from .store import Store, case_row, event, now, uid
 from .workflow import (ACTIONS, CATEGORIES, DOCX, OUT_KINDS, OUT_STATES, STATES, add_signed,
-                       assessment, authorize, correct_contact, import_rows, pending_mail,
-                       proposed_rows, queue, schedule_at, status_info, update)
+                       assessment, authorize, correct_contact, import_rows, letter_filename,
+                       letter_reference, pending_mail, proposed_rows, queue, schedule_at,
+                       status_info, update)
 
 LOG = logging.getLogger(__name__)
 LOCAL = ZoneInfo("America/Bogota")
@@ -256,7 +259,8 @@ def create_app(config=None):
                 if "case_id" in kwargs:
                     return redirect(url_for("detail", case_id=kwargs["case_id"]))
                 if "audit_id" in kwargs:
-                    endpoint = "prepare" if request.path.endswith(("/importar", "/aplicar")) else "follow"
+                    endpoint = ("prepare" if request.endpoint in
+                                {"upload", "apply_import", "letter_settings", "bulk_sign"} else "follow")
                     return redirect(url_for(endpoint, audit_id=kwargs["audit_id"]))
                 return redirect(url_for("home"))
         return wrapped
@@ -401,11 +405,51 @@ def create_app(config=None):
     def sample():
         return send_file(SAMPLE, as_attachment=True, download_name="Muestra ficticia.xlsx")
 
+    @app.get("/terceros.xlsx")
+    def third_template():
+        return send_file(BytesIO(export_rows(list(THIRD_FIELDS.values()), [], "Terceros")),
+                         as_attachment=True, download_name="Terceros.xlsx")
+
+    def read_letter_settings(db, audit_id):
+        settings = db.execute("SELECT * FROM audit_letter_settings WHERE audit_id=?", (audit_id,)).fetchone()
+        return (settings["company_code"], json.loads(settings["defaults"])) if settings else ("", {})
+
+    @app.post("/auditorias/<audit_id>/datos-cartas")
+    @notice
+    def letter_settings(audit_id):
+        with store.tx(write=True) as db:
+            membership(db, audit_id, {"owner"})
+            code = request.form.get("company_code", "").strip()
+            if code and not re.fullmatch(r"[A-Za-z0-9]{1,20}", code):
+                raise Issue("Usa una sigla de hasta 20 letras sin tilde o números.")
+            defaults = {}
+            for key, label in LETTER_DEFAULTS.items():
+                value = request.form.get(key, "").strip()
+                if not value:
+                    continue
+                if len(value) > 150:
+                    raise Issue(f"{label}. Usa hasta 150 caracteres.")
+                if key == "DestinatarioCliente" and not address(value):
+                    raise Issue(f"{label}. Escribe una sola dirección de correo válida.")
+                if key in DATES:
+                    try:
+                        value = read_date(value).isoformat()
+                    except ValueError as exc:
+                        raise Issue(f"{label}. {exc}") from exc
+                defaults[key] = value
+            db.execute("""INSERT INTO audit_letter_settings (audit_id, company_code, defaults) VALUES (?,?,?)
+                          ON CONFLICT(audit_id) DO UPDATE SET
+                          company_code=excluded.company_code, defaults=excluded.defaults""",
+                       (audit_id, code.upper(), json.dumps(defaults)))
+        flash("Datos de las cartas actualizados.", "success")
+        return redirect(url_for("prepare", audit_id=audit_id))
+
     @app.get("/auditorias/<audit_id>/preparar")
     @notice
     def prepare(audit_id):
         with store.tx() as db:
             audit = membership(db, audit_id)
+            code, defaults = read_letter_settings(db, audit_id)
             cases = audit_cases(db, audit_id)
             batch_id = request.args.get("carga")
             batch = db.execute("SELECT * FROM imports WHERE id=? AND audit_id=? AND person=?",
@@ -413,24 +457,33 @@ def create_app(config=None):
             if batch_id and not batch:
                 abort(404)
             preview = proposed_rows(db, audit, json.loads(batch["rows"])) if batch and not batch["committed"] else None
-        return render_template("prepare.html", audit=audit, cases=cases, batch=batch, preview=preview, active="prepare")
+        return render_template("prepare.html", audit=audit, cases=cases, batch=batch, preview=preview,
+                               active="prepare", code=code, defaults=defaults, dates=DATES, types=TYPES,
+                               third_fields=THIRD_FIELDS, letter_defaults=LETTER_DEFAULTS)
 
     @app.post("/auditorias/<audit_id>/importar")
     @notice
     def upload(audit_id):
         with store.tx() as db:
             membership(db, audit_id)
-        file = request.files.get("excel")
-        if not file or not file.filename.lower().endswith(".xlsx"):
-            raise Issue("Selecciona una muestra en formato .xlsx.")
-        rows = worksheet_rows(file.read())
+            _, defaults = read_letter_settings(db, audit_id)
+        if request.form.get("manual") == "1":
+            values = {key: request.form.get(key, "").strip() for key in THIRD_FIELDS}
+            rows = [(1, with_letter_defaults(values, defaults), [])]
+            name = "Registro manual"
+        else:
+            file = request.files.get("excel")
+            if not file or not file.filename.lower().endswith(".xlsx"):
+                raise Issue("Selecciona una muestra en formato .xlsx.")
+            rows = worksheet_rows(file.read(), defaults)
+            name = Path(file.filename).name[:150]
         if not rows:
-            raise Issue("No hay terceros dentro de tblConfirmaciones. Amplía la tabla e intenta de nuevo.")
+            raise Issue("No hay terceros en la hoja Terceros o dentro de la tabla tblConfirmaciones.")
         batch_id = uid()
         with store.tx(write=True) as db:
             membership(db, audit_id)
             db.execute("INSERT INTO imports VALUES (?,?,?,?,?,?,0)",
-                       (batch_id, audit_id, g.actor["id"], Path(file.filename).name[:150], json.dumps(rows), now()))
+                       (batch_id, audit_id, g.actor["id"], name, json.dumps(rows), now()))
         return redirect(url_for("prepare", audit_id=audit_id, carga=batch_id))
 
     @app.post("/auditorias/<audit_id>/cargas/<batch_id>/aplicar")
@@ -448,6 +501,61 @@ def create_app(config=None):
                 count = import_rows(db, audit, json.loads(batch["rows"]), g.actor, batch["name"])
                 db.execute("UPDATE imports SET committed=1 WHERE id=?", (batch_id,))
                 flash(f"{count['changed']} generados o actualizados · {count['kept']} conservados · Filas por corregir: {count['errors']}.", "success")
+        return redirect(url_for("prepare", audit_id=audit_id))
+
+    @app.get("/auditorias/<audit_id>/cartas.zip")
+    def letter_zip(audit_id):
+        output = BytesIO()
+        with store.tx() as db, ZipFile(output, "w", ZIP_DEFLATED) as archive:
+            membership(db, audit_id)
+            rows = db.execute("""SELECT c.id,c.ext_id,c.third,f.bytes FROM cases c
+                                 JOIN files f ON f.id=c.letter WHERE c.audit_id=? ORDER BY c.third,c.id""",
+                              (audit_id,))
+            for row in rows:
+                archive.writestr(letter_filename(row), row["bytes"])
+        output.seek(0)
+        return send_file(output, as_attachment=True, download_name="Cartas Word.zip")
+
+    @app.post("/auditorias/<audit_id>/firmas")
+    @notice
+    def bulk_sign(audit_id):
+        uploads = [file for file in request.files.getlist("pdfs") if file.filename]
+        errors = []
+        saved = 0
+        with store.tx(write=True) as db:
+            membership(db, audit_id)
+            if not uploads or len(uploads) > 50:
+                raise Issue("Selecciona entre 1 y 50 PDF firmados.")
+            cases = db.execute("SELECT * FROM cases WHERE audit_id=?", (audit_id,)).fetchall()
+            references = [(letter_reference(row).upper(), Path(letter_filename(row)).stem.upper(), row)
+                          for row in cases]
+            seen = set()
+            for file in uploads:
+                stem = Path(file.filename).stem.upper()
+                matches = [case for ref, letter_stem, case in references if stem in {ref, letter_stem}]
+                if not matches:
+                    matches = [case for ref, _, case in references if stem.endswith("_" + ref)]
+                row = matches[0] if len(matches) == 1 else None
+                name = secure_filename(file.filename)
+                try:
+                    if not row:
+                        raise Issue("ID no encontrado o ambiguo en esta auditoría.")
+                    if row["signed"] or row["id"] in seen:
+                        raise Issue("Ya existe una firma. Se conservó el archivo registrado.")
+                    raw = file.read()
+                    if (not name.lower().endswith(".pdf") or not raw.startswith(b"%PDF-")
+                            or b"%%EOF" not in raw[-2048:] or len(raw) > 2_500_000):
+                        raise Issue("Usa un PDF de hasta 2,5 MB.")
+                    add_signed(db, row, name, raw, "application/pdf", g.actor["label"])
+                    seen.add(row["id"])
+                    saved += 1
+                except Issue as exc:
+                    errors.append(f"{name[:70] or 'Archivo'}. {exc}")
+        flash(f"PDF incorporados: {saved}. PDF por revisar: {len(errors)}.", "success" if saved else "error")
+        for error in errors[:5]:
+            flash(error, "error")
+        if len(errors) > 5:
+            flash("Se muestran los primeros cinco archivos por revisar.", "error")
         return redirect(url_for("prepare", audit_id=audit_id))
 
     @app.get("/auditorias/<audit_id>/seguimiento")

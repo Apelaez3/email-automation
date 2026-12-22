@@ -5,3 +5,5 @@ requests>=2.32,<3
 Authlib>=1.6,<2
 msal>=1.33,<2
 waitress>=3,<4
+dnspython>=2.6,<3
+pywin32>=306; sys_platform == "win32"

@@ -5,15 +5,47 @@
   <div><a class="back" href="{{ url_for('home') }}">← Mis auditorías</a><h1>Preparar envío</h1><p>{{ audit.company }} <span class="mid">·</span> Corte {{ audit.cutoff|fecha }}</p></div>
   <a class="button secondary" href="{{ url_for('follow', audit_id=audit.id) }}">Ir a seguimiento →</a>
 </div>
-<div class="mail-strip"><div><span>Buzón de salida</span><strong>{{ audit.sender }}</strong></div><div><span>Buzón de respuesta</span><strong>{{ audit.reply }}</strong></div><div><span>Categorías habilitadas</span><strong>Clientes y Proveedores</strong></div></div>
+<div class="mail-strip"><div><span>Buzón de salida</span><strong>{{ audit.sender }}</strong></div><div><span>Buzón de respuesta</span><strong>{{ audit.reply }}</strong></div></div>
+{% if audit.role == 'owner' %}
+<details class="panel disclosure">
+  <summary>Datos comunes para las cartas</summary>
+  <p>Completa estos datos antes de usar la plantilla simplificada o registrar un tercero manualmente.</p>
+  <form method="post" action="{{ url_for('letter_settings', audit_id=audit.id) }}" class="form-grid">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Sigla para generar identificadores<input name="company_code" maxlength="20" pattern="[A-Za-z0-9]{1,20}" value="{{ code }}"></label>
+    {% for key, label in letter_defaults.items() %}
+    <label>{{ label }}<input name="{{ key }}" value="{{ defaults.get(key, '') }}"
+      {% if key in dates %}type="date"{% elif key == 'DestinatarioCliente' %}type="email" maxlength="150"{% else %}maxlength="150"{% endif %}></label>
+    {% endfor %}
+    <div class="wide"><button class="button primary">Guardar datos de las cartas</button></div>
+  </form>
+</details>
+{% endif %}
 <section class="panel padded">
-  <div class="section-heading"><div><h2>Cargar muestra de Excel</h2><p>Selecciona un archivo .xlsx con los terceros dentro de la tabla <code>tblConfirmaciones</code>.</p></div><a class="button secondary" href="{{ url_for('sample') }}">Descargar muestra ficticia</a></div>
+  <div class="section-heading"><div><h2>Cargar terceros desde Excel</h2><p>Usa la hoja <strong>Terceros</strong> o la tabla <code>tblConfirmaciones</code>.</p></div>
+    <div class="inline"><a class="button secondary" href="{{ url_for('third_template') }}">Descargar plantilla simplificada</a>
+    <a class="button secondary" href="{{ url_for('sample') }}">Descargar muestra ficticia</a></div></div>
   <form method="post" enctype="multipart/form-data" action="{{ url_for('upload', audit_id=audit.id) }}" class="upload">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <label for="excel">Archivo de muestra</label><input id="excel" type="file" name="excel" required accept=".xlsx">
     <button class="button primary">Revisar carga</button>
   </form>
 </section>
+<details class="panel disclosure">
+  <summary>Registrar tercero manualmente</summary>
+  <form method="post" action="{{ url_for('upload', audit_id=audit.id) }}" class="form-grid">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="manual" value="1">
+    {% for key, label in third_fields.items() %}
+    <label>{{ label }}
+      {% if key == 'TIPO DE CARTA' %}<select name="{{ key }}" required>{% for kind in types %}<option value="{{ kind }}">{{ kind|capitalize }}</option>{% endfor %}</select>
+      {% else %}<input name="{{ key }}" maxlength="{{ 120 if key == '_IdCircularizacion' else 500 }}"
+               {% if key == 'CorreoContacto' %}type="email" required{% elif key == 'NombreTercero' %}required{% endif %}>{% endif %}
+    </label>
+    {% endfor %}
+    <div class="wide"><button class="button primary">Revisar tercero</button></div>
+  </form>
+</details>
 {% if preview is not none %}
 <section class="panel">
   <div class="section-heading padded"><div><h2>Vista previa de la carga</h2><p>{{ batch.name }} <span class="mid">·</span> {{ preview|length }} filas</p></div>
@@ -28,7 +60,9 @@
 {% set ready_only = request.args.get('filtro') == 'listos' %}
 {% set visible = cases|selectattr('status','equalto','ready')|rejectattr('pending')|list if ready_only else cases %}
 <section class="panel">
-  <div class="section-heading padded"><div><h2>{{ 'Cartas listas para enviar' if ready_only else 'Cartas de la auditoría' }}</h2><p>{{ visible|length }} casos</p></div>{% if ready_only %}<a href="{{ url_for('prepare', audit_id=audit.id) }}">Mostrar todas</a>{% endif %}</div>
+  <div class="section-heading padded"><div><h2>{{ 'Cartas listas para enviar' if ready_only else 'Cartas de la auditoría' }}</h2><p>{{ visible|length }} casos</p></div>
+    {% if ready_only %}<a href="{{ url_for('prepare', audit_id=audit.id) }}">Mostrar todas</a>
+    {% elif visible %}<a class="button secondary" href="{{ url_for('letter_zip', audit_id=audit.id) }}">Descargar cartas Word en ZIP</a>{% endif %}</div>
   {% if visible %}
   <div class="table-wrap"><table><thead><tr><th scope="col">Tercero</th><th scope="col">Tipo</th><th scope="col">Destinatario externo</th><th scope="col">Estado</th><th scope="col">Acción</th></tr></thead>
   <tbody>{% for item in visible %}<tr>
@@ -38,4 +72,15 @@
   </tr>{% endfor %}</tbody></table></div>
   {% else %}<p class="empty">{{ 'Aún no hay cartas autorizadas.' if ready_only else 'Carga una muestra para generar las primeras cartas.' }}</p>{% endif %}
 </section>
+{% if cases and not ready_only %}
+<details class="panel disclosure">
+  <summary>Cargar PDF firmados en lote</summary>
+  <p>Usa el nombre del Word del ZIP al guardar cada PDF. Puedes cargar hasta 50 archivos y 12 MB por lote.</p>
+  <form method="post" action="{{ url_for('bulk_sign', audit_id=audit.id) }}" enctype="multipart/form-data" class="upload">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label for="pdfs">PDF firmados</label><input id="pdfs" type="file" name="pdfs" accept=".pdf" multiple required>
+    <button class="button primary">Incorporar PDF</button>
+  </form>
+</details>
+{% endif %}
 {% endblock %}

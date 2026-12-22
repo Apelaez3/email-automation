@@ -1,0 +1,1 @@
+V8.7.8: Corrige acceso a longdate en encuestas. Valida cuerpo y enlaces antes de abrir Outlook; descarta borrador incompleto antes de Send. Distingue evidencia pendiente de envío incierto sin levantar bloqueos. Prueba real Outlook pendiente.

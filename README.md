@@ -1,12 +1,13 @@
 # Circularización de auditoría
 
-Aplicación web en español para preparar, enviar y seguir confirmaciones de **Clientes** y **Proveedores**. Usa una muestra de Excel y las plantillas Word de la firma. En cada caso queda registrada la carta autorizada, el correo enviado, las respuestas recibidas y la conclusión del auditor.
+Aplicación web en español para preparar, enviar y seguir confirmaciones de **Clientes, Proveedores, Abogados, Bancos, Inversiones, Seguros y Vinculados**. Usa una muestra de Excel y las plantillas Word de la firma. En cada caso queda registrada la carta autorizada, el correo enviado, las respuestas recibidas y la conclusión del auditor.
 
 | Si quieres… | Usa… |
 | --- | --- |
 | Practicar en tu equipo | La [instalación local](#instalación-local-por-auditor). Cada equipo tiene sus propios casos y una bandeja de prueba. |
 | Trabajar en las mismas auditorías con el equipo | El enlace HTTPS de una instancia compartida que configure TI. Los auditores entran desde el navegador y trabajan con una misma base de datos. |
 | Probar Outlook con un buzón interno | La [configuración del piloto para TI](#piloto-de-outlook-para-ti). |
+| Preparar encuestas o usar Outlook clásico en Windows | La [edición local 8.7.8 beta](#edición-local-878-beta). |
 
 ## Instalación local por auditor
 
@@ -60,13 +61,15 @@ Abre <http://127.0.0.1:8080/> desde el navegador de Windows. [Acceso a aplicacio
 | Vista | Qué harás |
 | --- | --- |
 | **Mis auditorías** | Crea o selecciona una auditoría por compañía y fecha de corte. Consulta qué cartas están listas, qué casos requieren seguimiento y qué respuestas debes revisar. |
-| **Preparar envío** | Carga el Excel, revisa la validación por fila y aplica las filas válidas. Abre el caso de cada tercero para revisar la carta. Una nueva carga de la misma muestra conserva el caso y su historial. |
+| **Preparar envío** | Carga el Excel o registra un tercero manualmente. Revisa la validación por fila y aplica las filas válidas. Descarga las cartas en ZIP e incorpora los PDF firmados por lote. Abre cada caso para revisar la carta. Una nueva carga de la misma muestra conserva el caso y su historial. |
 | **Detalle del caso** | Comprueba carta, destinatario y buzón. Si se exige firma, carga la versión firmada en PDF o DOCX. Autoriza el archivo final y envía el correo individual. Consulta el original, los anexos y la línea de tiempo. Aquí registras saldos, moneda, diferencia y conclusión, y cierras el caso cuando la evidencia sea suficiente. |
 | **Seguimiento** | Revisa los vencimientos y exporta el seguimiento a Excel. Sincroniza la bandeja y vincula los mensajes que requieren revisión manual. Configura el plazo inicial y el intervalo de recordatorios si administras la auditoría. |
 
 Una respuesta sustantiva suspende el recordatorio general. Una respuesta parcial permite solicitar la información faltante desde el caso. Una ausencia automática deja pendiente la confirmación y un rebote lleva a revisar el correo del tercero. La recepción de un correo deja la decisión de cierre en manos del auditor.
 
 El acceso a una auditoría y el permiso de envío desde un buzón se asignan por separado. En la demostración, **Laura Méndez** administra la auditoría, **Mateo Ruiz** revisa y puede enviar desde el buzón ficticio, e **Inés Torres** prepara los casos.
+
+En **Preparar envío**, quien administra la auditoría puede completar los **Datos comunes para las cartas** antes de usar la plantilla simplificada o el formulario manual. Si se configura una sigla, los terceros nuevos sin ID reciben un identificador como `CXP-HZN-202512-001`. Usa el nombre del Word del ZIP al guardar el PDF y abre **Cargar PDF firmados en lote** para asociarlo a su caso. La carga conserva las firmas que ya se registraron. Revisa y autoriza cada nueva versión desde el caso.
 
 ### Recorrido de prueba
 
@@ -108,8 +111,8 @@ flowchart TD
 
 | Origen | Uso |
 | --- | --- |
-| `BD!tblConfirmaciones` | Fuente de importación. Define o amplía la tabla hasta la última fila. La muestra conserva los nombres de las 35 columnas y las dos hojas originales. |
-| `_IdCircularizacion` | Identificador estable dentro de la auditoría. Si falta, se identifica por tipo y nombre normalizado del tercero. Para dos casos del mismo tipo y tercero, asigna un ID distinto a cada uno. |
+| `BD!tblConfirmaciones` y `Terceros` | Se admiten ambas fuentes de importación. Amplía `tblConfirmaciones` hasta la última fila cuando uses el Excel original. Para la carga simplificada, descarga la plantilla desde **Preparar envío**. |
+| `_IdCircularizacion` | Identificador estable dentro de la auditoría. Si falta, la aplicación reconoce el caso por tipo y nombre normalizado del tercero y asigna un consecutivo a los casos nuevos cuando hay una sigla configurada. Para dos casos del mismo tipo y tercero, asigna un ID distinto a cada uno. |
 | `TIPO DE CARTA`, `CorreoContacto` | Seleccionan la plantilla y el destinatario externo. Los datos del tercero se validan antes de generar el Word. |
 | `DestinatarioCliente` | Contacto interno de la compañía auditada para gestionar la firma. Se muestra en el caso y se exporta. La incorporación de la copia firmada se realiza desde el caso. |
 | Compañía, fechas y correos de auditoría | La compañía y el corte se toman de la auditoría. Si el Excel los informa, deben coincidir. Los dos controles de correo de auditoría en Word y el `Reply-To` usan el buzón de respuesta supervisado. El plazo inicial y el intervalo se configuran en Seguimiento. Si `FechaLimiteRespuesta` se completa, fija el vencimiento de ese caso. |
@@ -152,6 +155,18 @@ Inyectar las credenciales mediante el gestor de secretos o servicio de ejecució
 
 El piloto está preparado para Exchange Online. La validación con credenciales y buzones corporativos queda pendiente.
 
+## Edición local 8.7.8 beta
+
+La beta incluye encuestas de Fraude, SAGRILAFT, PTEE y Tecnología, creación de encargos desde Excel, envíos seleccionados y seguimiento con Outlook clásico. En macOS puedes preparar cartas y encuestas. El correo de la beta requiere Outlook clásico en Windows. Consulta los detalles de operación y respaldo en el [README de la beta](Crowe_Auditoria_V8_7_8_beta/README.md).
+
+Desde la raíz del proyecto, instala las dependencias de `requirements.txt` en el entorno y ejecuta:
+
+```sh
+.venv/bin/python -m circular beta
+```
+
+Abre [Circularizaciones Crowe](http://127.0.0.1:5050). Este comando guarda la base y las evidencias de la beta en `data/beta/`. Para abrir datos de otra instalación, configura `CROWE_DATA_DIR` con la ruta que contiene su `prueba.sqlite` y el directorio de evidencias. En Windows también puedes abrir el iniciador de la distribución. [INICIAR.bat](Crowe_Auditoria_V8_7_8_beta/INICIAR.bat)
+
 ## Pruebas locales
 
 ```sh
@@ -159,3 +174,10 @@ El piloto está preparado para Exchange Online. La validación con credenciales 
 ```
 
 La suite cubre reimportación y doble envío concurrente, adjunto exacto, controles repetidos y estructura de Word, permisos, firma, conciliación con un Graph simulado, respuestas, recordatorios, cierre, exportación y persistencia. Las pruebas usan una base temporal y correos de demostración.
+
+Para ejecutar la suite de la beta con una carpeta temporal para su arranque:
+
+```sh
+PYTHONPATH=Crowe_Auditoria_V8_7_8_beta CROWE_DATA_DIR="$(mktemp -d)" \
+  .venv/bin/python -m unittest discover -s Crowe_Auditoria_V8_7_8_beta/tests -v
+```

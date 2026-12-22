@@ -1,0 +1,1 @@
+V8.7.5: autorización DNS incierto, revalidación, duplicidad activa, confirmación manual Forms. Conservar respaldo de datos antes de actualizar.

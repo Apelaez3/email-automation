@@ -1,0 +1,13 @@
+INSTALACION AUTOMATICA - CIRCULARIZACIONES CROWE
+
+1. Detenga el aplicativo antes de actualizar. No cierre durante envios.
+2. Copie los cinco archivos de programa en la carpeta definitiva donde esta app.py.
+3. Ejecute INICIAR.bat una vez. Python 3.9 o posterior debe estar instalado.
+4. Compruebe el acceso directo del escritorio y reinicie Windows para probar el inicio automatico.
+El acceso del escritorio inicia el servidor y abre el navegador; el inicio de sesion solo inicia el servidor.
+No mueva la carpeta despues de configurar. Si la mueve, ejecute INICIAR.bat nuevamente.
+Para desactivar el inicio automatico, abra shell:startup y elimine el acceso directo Circularizaciones Crowe.
+Si existe un acceso directo anterior al VBS, elimine el duplicado.
+No se modifica app.py ni la base de datos. No se incluyen datos de clientes.
+El cierre del controlador es inmediato: no usar durante operaciones.
+Pruebas reales en Windows pendientes. No eluda restricciones de TI.

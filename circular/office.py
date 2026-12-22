@@ -14,11 +14,39 @@ from openpyxl.utils.cell import range_boundaries
 from openpyxl.utils.exceptions import InvalidFileException
 
 ROOT = Path(__file__).resolve().parent.parent
-TYPES = ("CLIENTES", "PROVEEDORES")
+LETTER_CODES = {
+    "CLIENTES": "CXC", "PROVEEDORES": "CXP", "ABOGADOS": "ABO", "BANCOS": "BAN",
+    "INVERSIONES": "INV", "SEGUROS": "SEG", "VINCULADOS": "VIN",
+}
+TYPES = tuple(LETTER_CODES)
 TRACKING = {"ZIP_Comprimido"}
 WORD = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 ADDRESS = re.compile(r"[A-Z0-9.!#$%&'*+/=?^_\x60{|}~-]+@[A-Z0-9](?:[A-Z0-9-]*[A-Z0-9])?(?:\.[A-Z0-9](?:[A-Z0-9-]*[A-Z0-9])?)+", re.I | re.ASCII)
 DATES = {"FechaCorte", "FechaIniciodeCorte", "FechaFinaldecorte", "FechaLimiteRespuesta", "FechaEmision"}
+THIRD_FIELDS = {
+    "_IdCircularizacion": "ID de circularización",
+    "TIPO DE CARTA": "Tipo de carta",
+    "NombreTercero": "Nombre o razón social del tercero",
+    "NombreContacto": "Nombre del funcionario destinatario",
+    "CargoContacto": "Cargo del funcionario",
+    "CorreoContacto": "Correo electrónico del destinatario",
+    "DireccionTercero": "Dirección del tercero",
+    "TelefonoTercero": "Teléfono del tercero",
+    "CiudadTercero": "Ciudad del tercero",
+}
+LETTER_DEFAULTS = {
+    "CiudadCompania": "Ciudad de la compañía",
+    "NitCompaniaAuditada": "NIT de la compañía",
+    "NombreRepresentanteLegal": "Representante legal",
+    "CargoFirmante": "Cargo del firmante",
+    "DestinatarioCliente": "Correo del cliente para firma",
+    "FechaEmision": "Fecha de emisión",
+    "FechaIniciodeCorte": "Inicio del periodo",
+    "FechaFinaldecorte": "Fin del periodo",
+    "PeriodoAuditado": "Periodo auditado",
+    "FechaLimiteRespuesta": "Fecha límite de respuesta",
+}
+REQUIRED_HEADERS = {"TIPO DE CARTA", "NombreTercero", "CorreoContacto"}
 
 
 class Issue(ValueError):
@@ -59,38 +87,57 @@ def office_zip(raw, kind):
         raise Issue("El archivo de Office no se puede abrir. Guarda una copia en el formato solicitado.") from exc
 
 
-def worksheet_rows(raw):
+def worksheet_rows(raw, defaults=None):
     with office_zip(raw, "xl/workbook.xml"):
         pass
     try:
-        book = load_workbook(BytesIO(raw), data_only=False, keep_links=False)
-        tables = [(sheet, sheet.tables["tblConfirmaciones"]) for sheet in book
-                  if "tblConfirmaciones" in sheet.tables]
-        if len(tables) != 1:
-            raise Issue("Incluye una tabla de Excel llamada tblConfirmaciones y amplíala hasta la última fila de la muestra.")
-        sheet, table = tables[0]
-        left, top, right, bottom = range_boundaries(table.ref)
-        bottom -= table.totalsRowCount or 0
-        if bottom - top > 2000 or right - left > 100:
-            raise Issue("La tabla admite hasta 2.000 filas por carga y 100 columnas.")
-        headers = [cell_text(sheet.cell(top, col).value) for col in range(left, right + 1)]
-        if len(set(headers)) != len(headers) or not {"TIPO DE CARTA", "NombreTercero", "CorreoContacto"}.issubset(headers):
-            raise Issue("Revisa los encabezados de tblConfirmaciones. Usa TIPO DE CARTA, NombreTercero y CorreoContacto sin duplicarlos.")
-        result = []
-        for number, cells in enumerate(sheet.iter_rows(min_row=top + 1, max_row=bottom, min_col=left, max_col=right), top + 1):
-            values = {key: cell_text(cell.value) for key, cell in zip(headers, cells) if key}
-            if not any(v for k, v in values.items() if not k.startswith("_") and k not in TRACKING):
-                continue
-            errors = [f"{key} ({cell_text(cell.value)[:90]}). Pega un valor válido en lugar de una fórmula o error."
-                      for key, cell in zip(headers, cells)
-                      if (not key.startswith("_") or key == "_IdCircularizacion")
-                      and key not in TRACKING and cell.data_type in {"f", "e"}]
-            result.append((number, values, errors))
-        return result
-    except (InvalidFileException, KeyError, ValueError, TypeError, OSError, etree.XMLSyntaxError) as exc:
+        with BytesIO(raw) as source:
+            book = load_workbook(source, data_only=False, keep_links=False)
+            try:
+                tables = [(sheet, sheet.tables["tblConfirmaciones"]) for sheet in book
+                          if "tblConfirmaciones" in sheet.tables]
+                if len(tables) == 1:
+                    sheet, table = tables[0]
+                    left, top, right, bottom = range_boundaries(table.ref)
+                    return sheet_rows(sheet, left, top, right, bottom - (table.totalsRowCount or 0), {})
+                if not tables and "Terceros" in book:
+                    sheet = book["Terceros"]
+                    aliases = {label: key for key, label in THIRD_FIELDS.items()}
+                    rows = sheet_rows(sheet, 1, 1, sheet.max_column, sheet.max_row, aliases)
+                    return [(number, with_letter_defaults(values, defaults or {}), errors)
+                            for number, values, errors in rows]
+                raise Issue("Usa una sola tabla tblConfirmaciones o la hoja Terceros de la plantilla simplificada.")
+            finally:
+                book.close()
+    except (BadZipFile, InvalidFileException, KeyError, ValueError, TypeError, OSError, etree.XMLSyntaxError) as exc:
         if isinstance(exc, Issue):
             raise
         raise Issue("Excel no pudo leer la tabla. Abre el archivo y guárdalo como .xlsx.") from exc
+
+
+def sheet_rows(sheet, left, top, right, bottom, aliases):
+    if bottom - top > 2000 or right - left + 1 > 100:
+        raise Issue("La hoja admite hasta 2.000 filas por carga y 100 columnas.")
+    headers = [cell_text(sheet.cell(top, col).value) for col in range(left, right + 1)]
+    headers = [aliases.get(header, header) for header in headers]
+    if len(set(headers)) != len(headers) or not REQUIRED_HEADERS.issubset(headers):
+        raise Issue("Revisa los encabezados. Incluye el tipo de carta, el nombre del tercero y el correo de contacto sin duplicarlos.")
+    result = []
+    for number, cells in enumerate(sheet.iter_rows(min_row=top + 1, max_row=bottom,
+                                                   min_col=left, max_col=right), top + 1):
+        values = {key: cell_text(cell.value) for key, cell in zip(headers, cells) if key}
+        if not any(value for key, value in values.items() if not key.startswith("_") and key not in TRACKING):
+            continue
+        errors = [f"{key} ({cell_text(cell.value)[:90]}). Pega un valor válido en lugar de una fórmula o error."
+                  for key, cell in zip(headers, cells)
+                  if key and (not key.startswith("_") or key == "_IdCircularizacion")
+                  and key not in TRACKING and cell.data_type in {"f", "e"}]
+        result.append((number, values, errors))
+    return result
+
+
+def with_letter_defaults(values, defaults):
+    return {**values, **{key: value for key, value in defaults.items() if not values.get(key)}}
 
 
 def word_parts(archive):
@@ -126,7 +173,7 @@ def letter_values(values, audit):
 
 def fill_letter(kind, values):
     if kind not in TYPES:
-        raise Issue("La emisión está habilitada para Clientes y Proveedores.")
+        raise Issue("Selecciona un tipo de carta habilitado.")
     missing = [key for key in required_fields(kind) if not values.get(key)]
     if missing:
         raise Issue("Completa los controles de la carta: " + ", ".join(missing))
@@ -160,7 +207,7 @@ def validate(values, audit):
     kind = values.get("TIPO DE CARTA", "").upper()
     errors = []
     if kind not in TYPES:
-        errors.append(f"TIPO DE CARTA ({kind or 'vacío'}). Selecciona CLIENTES o PROVEEDORES para esta versión.")
+        errors.append(f"TIPO DE CARTA ({kind or 'vacío'}). Selecciona uno de los siete tipos disponibles.")
     for field in ("CorreoContacto", "DestinatarioCliente"):
         value = values.get(field, "")
         if (field == "CorreoContacto" or value) and not address(value):
@@ -184,19 +231,20 @@ def validate(values, audit):
         for field in required_fields(kind):
             if not mapped.get(field) and field != "CorreoContacto":
                 errors.append(f"{field} (vacío). Completa la celda para rellenar la carta.")
-    if kind == "CLIENTES" and not any(item.startswith("Fecha") for item in errors):
-        if mapped["FechaIniciodeCorte"] > mapped["FechaFinaldecorte"]:
-            errors.append("FechaIniciodeCorte. Debe ser anterior o igual a FechaFinaldecorte.")
+    if (mapped.get("FechaIniciodeCorte") and mapped.get("FechaFinaldecorte")
+            and not any(item.startswith("Fecha") for item in errors)
+            and mapped["FechaIniciodeCorte"] > mapped["FechaFinaldecorte"]):
+        errors.append("FechaIniciodeCorte. Debe ser anterior o igual a FechaFinaldecorte.")
     if any(len(v) > 500 for k, v in values.items() if not k.startswith("_")):
         errors.append("Hay un dato de más de 500 caracteres. Reduce el texto de las celdas de la carta.")
     values["TIPO DE CARTA"] = kind
     return errors
 
 
-def export_rows(headers, rows):
+def export_rows(headers, rows, title="Seguimiento"):
     book = Workbook()
     sheet = book.active
-    sheet.title = "Seguimiento"
+    sheet.title = title
     sheet.sheet_view.showGridLines = False
     sheet.freeze_panes = "C2"
     sheet.append(headers)

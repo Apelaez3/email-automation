@@ -1,0 +1,13 @@
+CROWE | CONFIRMACIONES
+Consulte README.md para el flujo de uso, los problemas que resuelve y el diagrama de arquitectura.
+Consulte el archivo VERSION para identificar la versión que aparece en pantalla y en los registros de diagnóstico.
+Instalación nueva: descomprima en una carpeta privada e instale Python 3.9 o posterior. En Windows ejecute INICIAR.bat. En macOS abra INICIAR.command con doble clic. Abra http://127.0.0.1:5050/ en el navegador y deje la consola abierta. No se incluyen encargos de prueba.
+En Windows, INICIAR.bat prepara las dependencias al configurar el entorno y cuando cambia requirements.txt. Si la instalación falla, revise el mensaje de la consola y vuelva a abrir INICIAR.bat para reintentar.
+macOS permite gestionar encargos y terceros, generar cartas, cargar PDF firmados y exportar informes. El envío, la sincronización de respuestas y los recordatorios requieren Windows y Outlook clásico con una sola cuenta coincidente con el remitente del encargo.
+Actualización: cierre ambas versiones, conserve respaldo de la carpeta anterior, copie prueba.sqlite y la carpeta evidencias (si existe) a la nueva carpeta. No copie app.py anterior. La tabla adicional de respuestas se crea automáticamente.
+Seguimiento: en Windows se sincroniza aproximadamente cada cinco minutos mientras el proceso está activo. También existe un botón manual. Las posibles respuestas se archivan y suspenden el recordatorio hasta revisión. Para confirmar una respuesta, indique la fecha y pulse Marcar respondida en la fila. Los recordatorios se pueden enviar a partir de cuatro días después del último envío, con un máximo de tres envíos en total, siempre que exista evidencia de los envíos previos y el caso siga pendiente y habilitado.
+Exportación: Resumen, Seguimiento e Historial de envíos y respuesta registrada. El enlace de metodología funciona cuando la copia interna autorizada está disponible en static/Capitulo_27.pdf.
+Recuperación de envíos: al iniciar o sincronizar, la aplicación revisa los intentos pendientes en Outlook. Una coincidencia única en Elementos enviados permite recuperar la evidencia. Si el intento sigue en Bandeja de salida o la búsqueda es inconclusa, se conserva el bloqueo y se indica el motivo en Seguimiento. Revise Outlook antes de reenviar. Envío aceptado por Outlook no equivale a entrega al tercero.
+Validación: sintaxis y plantillas verificadas; integración real de seguimiento con Outlook y migración de la base del usuario pendientes de prueba.
+
+El seguimiento conserva la hora de reloj de Outlook observada en las pruebas del perfil Windows. Valide las fechas y la sincronización real antes de distribuir.

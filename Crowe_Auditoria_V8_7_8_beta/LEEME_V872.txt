@@ -1,0 +1,1 @@
+V8.7.2: copia al senior y asistente del encargo, sin duplicar remitente ni funcionario. Visible en pantalla y registrada en historial de envío. Conserva V8.7.1. Pruebas de lógica aislada y sintaxis realizadas; suite Flask no ejecutada por dependencias ausentes; Outlook Windows no probado.

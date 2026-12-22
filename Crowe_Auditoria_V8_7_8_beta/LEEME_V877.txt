@@ -1,0 +1,1 @@
+V8.7.7: Registro manual y Excel de terceros con las mismas denominaciones y orden. ID automático u opcional en Excel. Importación compatible con encabezados anteriores. Sin cambios en envíos, seguimiento, encuestas ni base de datos.

@@ -10,7 +10,7 @@ from lxml import etree
 from openpyxl import load_workbook
 
 from circular.mail import GraphError, MailService, email_details, simulate
-from circular.office import ROOT, WORD, controls, required_fields, word_parts
+from circular.office import ROOT, TYPES, WORD, controls, required_fields, word_parts
 from circular.store import Store, case_row, now
 from circular.web import DEMO_REPLY, DEMO_SENDER, SAMPLE, create_app
 from circular.workflow import queue
@@ -65,6 +65,57 @@ class WorkflowTests(unittest.TestCase):
 
     def response(self, row, kind):
         return self.post(f"/casos/{row['id']}/simular", {"kind": kind})
+
+    def test_simplified_import_manual_entry_and_pdf_batch(self):
+        settings = {
+            "company_code": "hzn", "CiudadCompania": "Bogotá", "NitCompaniaAuditada": "900000001",
+            "NombreRepresentanteLegal": "Representante de prueba", "CargoFirmante": "Gerencia",
+            "FechaEmision": "2026-01-01", "FechaIniciodeCorte": "2025-01-01",
+            "FechaFinaldecorte": "2025-12-31", "PeriodoAuditado": "2025", "FechaLimiteRespuesta": "2026-02-01",
+        }
+        self.assertIn("Datos de las cartas actualizados", self.post(self.prefix + "/datos-cartas", settings).text)
+        data = self.client.get("/terceros.xlsx").data
+        book = load_workbook(BytesIO(data))
+        for index, kind in enumerate(TYPES):
+            explicit_id = "BAN-HZN-202512-009" if kind == "BANCOS" else ""
+            book["Terceros"].append([explicit_id, kind, f"Tercero {index}", "Contacto", "Gerencia",
+                                     "buzon@example.test", "Calle 1", "1234567", "Bogotá"])
+        raw = BytesIO()
+        book.save(raw)
+        book.close()
+
+        def apply(data):
+            preview = self.post(self.prefix + "/importar", data, follow=False)
+            self.assertNotIn("Por corregir", self.client.get(preview.location).text)
+            batch = preview.location.split("carga=")[1]
+            return self.post(self.prefix + f"/cargas/{batch}/aplicar").text
+
+        self.assertIn("7 generados", apply({"excel": (BytesIO(raw.getvalue()), "Terceros.xlsx")}))
+        self.assertIn("7 conservados", apply({"excel": (BytesIO(raw.getvalue()), "Terceros.xlsx")}))
+        manual = {"manual": "1", "TIPO DE CARTA": "BANCOS", "NombreTercero": "Banco manual",
+                  "NombreContacto": "Contacto", "CargoContacto": "Gerencia", "CorreoContacto": "otro@example.test",
+                  "DireccionTercero": "Calle 1", "TelefonoTercero": "1234567", "CiudadTercero": "Bogotá"}
+        self.assertIn("1 generados", apply(manual))
+        banks = [row for row in self.cases() if row["kind"] == "BANCOS"]
+        self.assertEqual([row["ext_id"] for row in banks], ["BAN-HZN-202512-009", "BAN-HZN-202512-010"])
+
+        response = self.client.get(self.prefix + "/cartas.zip")
+        with ZipFile(BytesIO(response.data)) as archive:
+            names = archive.namelist()
+            self.assertEqual(len(names), 8)
+            bank_pdf = next(name.removesuffix(".docx") + ".pdf" for name in names if banks[0]["ext_id"] in name)
+
+        original_pdf = b"%PDF-1.4\nPrimera version\n%%EOF"
+        proof = self.post(self.prefix + "/firmas", {"pdfs": [
+            (BytesIO(original_pdf), bank_pdf), (BytesIO(original_pdf), "OTRA-AUDITORIA.pdf"),
+        ]})
+        self.assertIn("PDF incorporados: 1. PDF por revisar: 1.", proof.text)
+        signed = self.fetch(banks[0]["id"])
+        self.assertTrue(signed["signed"])
+        retry = self.post(self.prefix + "/firmas", {"pdfs": (BytesIO(b"%PDF-1.4\nOtro PDF\n%%EOF"), bank_pdf)})
+        self.assertIn("Se conservó el archivo registrado.", retry.text)
+        self.assertEqual(self.fetch(banks[0]["id"])["selected"], signed["selected"])
+        self.assertEqual(self.client.get(f"/archivos/{signed['selected']}").data, original_pdf)
 
     def test_reimport_two_concurrent_sends_and_word_controls(self):
         self.assertIn("4 generados", self.load())

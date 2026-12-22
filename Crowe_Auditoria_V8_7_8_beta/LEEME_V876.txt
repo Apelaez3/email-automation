@@ -1,0 +1,5 @@
+V8.7.6-beta — actualización de cuerpos de correo sobre V8.7.5.
+Textos del bot CONFIGURACIÓN., C38/J38/Q38/X38/AE38/AL38/AS38/AZ38.
+Sin ciudad ni fecha de emisión en el encabezado, sin firma fija. Se conserva la firma de Outlook clásico, asuntos, datos y seguimiento. Bancos, inversiones y vinculados conservan sus cuerpos anteriores. Encuestas con saludo general y enlaces individuales, TI con dos enlaces.
+Cerrar la versión anterior, extraer en una carpeta nueva, ejecutar COMPILAR_WINDOWS.bat y abrir dist\CroweAuditoria.exe. Respaldar los datos locales antes de actualizar. No borrar la base existente.
+Verificados los 12 tipos de correo mediante pruebas aisladas y sintaxis Python. Pruebas integrales no completadas por dependencias Flask/Werkzeug ausentes y una prueba de lanzador heredada fallida. Pendiente prueba real en Windows con Outlook clásico.

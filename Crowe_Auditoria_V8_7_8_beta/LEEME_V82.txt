@@ -1,0 +1,12 @@
+V8.2 BETA - Validacion en Windows pendiente
+1. Cierre el aplicativo anterior. Haga copia de %LOCALAPPDATA%\Crowe\Auditoria.
+2. Extraiga este ZIP en una carpeta nueva. Ejecute COMPILAR_WINDOWS.bat.
+3. Abra dist\CroweAuditoria.exe. Usa la misma carpeta de datos de V8.1.
+4. Pruebe sincronizacion una sola vez, luego una encuesta de prueba a su propio correo.
+5. Revise elementos enviados y el estado del aplicativo. No reenvie intentos inciertos.
+6. Si falla, comparta telemetria.jsonl (sin datos personales) y el error visible.
+No se incluye base de datos ni se modifica la original. No se incluye EXE compilado.
+Cambios: ventana silenciosa, navegacion, tipografia, bloqueo de ciclos simultaneos,
+validacion de seleccion y aviso de Outlook ocupado, diagnostico COM limitado.
+No se ha confirmado la causa raiz de Outlook ni el envio real. Pruebas completas
+no ejecutadas por falta de Flask en el entorno de desarrollo; sintaxis Python verificada.

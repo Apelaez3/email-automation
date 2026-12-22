@@ -4,7 +4,7 @@ from decimal import Decimal, InvalidOperation
 import json
 import re
 
-from .office import Issue, address, fill_letter, letter_values, read_date, validate
+from .office import LETTER_CODES, Issue, address, fill_letter, letter_values, read_date, validate
 from .store import case_row, digest, event, file_add, json_text, now, uid
 
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -60,8 +60,12 @@ def proposed_rows(db, audit, rows):
             errors.append("_IdCircularizacion. Usa un identificador estable de hasta 120 caracteres.")
         business = {k: v for k, v in values.items() if not k.startswith("_") and k not in {"ZIP_Comprimido"}}
         old = db.execute("SELECT * FROM cases WHERE audit_id=? AND case_key=?", (audit["id"], key)).fetchone()
+        if not old and external:
+            old = db.execute("""SELECT * FROM cases WHERE audit_id=? AND lower(ext_id)=?
+                                AND case_key LIKE 'tercero:%'""", (audit["id"], external.lower())).fetchone()
         result = "Crear caso"
         if old:
+            key = old["case_key"]
             old_source = json.loads(old["source"])
             if old_source["values"] == business:
                 result = "Sin cambios · conserva historial"
@@ -80,9 +84,37 @@ def proposed_rows(db, audit, rows):
     return staged
 
 
+def letter_reference(row):
+    identifier = row["ext_id"]
+    return identifier if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,119}", identifier) else row["id"]
+
+
+def letter_filename(row):
+    name = re.sub(r"[^\w-]+", "_", row["third"])[:70].strip("_-") or "Tercero"
+    return f"{name}_{letter_reference(row)}.docx"
+
+
+def next_letter_id(kind, company_code, cutoff, reserved, counters):
+    prefix = f"{LETTER_CODES[kind]}-{company_code}-{read_date(cutoff):%Y%m}-"
+    if prefix not in counters:
+        suffixes = (identifier[len(prefix):] for identifier in reserved if identifier.startswith(prefix))
+        counters[prefix] = max((int(value) for value in suffixes if re.fullmatch(r"[0-9]+", value)), default=0)
+    counters[prefix] += 1
+    identifier = f"{prefix}{counters[prefix]:03d}"
+    reserved.add(identifier)
+    return identifier
+
+
 def import_rows(db, audit, rows, actor, upload_name):
     count = Counter()
-    for item in proposed_rows(db, audit, rows):
+    staged = proposed_rows(db, audit, rows)
+    settings = db.execute("SELECT company_code FROM audit_letter_settings WHERE audit_id=?",
+                          (audit["id"],)).fetchone()
+    code = settings["company_code"] if settings else ""
+    reserved = {item["external"].upper() for item in staged if item["external"] and not item["errors"]}
+    reserved.update(row[0].upper() for row in db.execute("SELECT ext_id FROM cases WHERE audit_id=?", (audit["id"],)))
+    counters = {}
+    for item in staged:
         if item["errors"]:
             count["errors"] += 1
             continue
@@ -94,9 +126,13 @@ def import_rows(db, audit, rows, actor, upload_name):
                          (audit["id"], item["key"])).fetchone()
         if old:
             case_id = old["id"]
+        external = old["ext_id"] if old else item["external"]
+        if code and not old and not external:
+            external = next_letter_id(item["kind"], code, audit["cutoff"], reserved, counters)
         business = item["business"]
         raw = fill_letter(item["kind"], letter_values(business, audit))
-        letter = file_add(db, f"Carta-{item['kind'].lower()}-{case_id[:8]}.docx", DOCX, raw, actor["label"])
+        letter = file_add(db, letter_filename({"id": case_id, "ext_id": external, "third": item["third"]}),
+                          DOCX, raw, actor["label"])
         source = dict(values=business, row=item["number"], book=upload_name,
                       legacy={k: v for k, v in item["values"].items() if k.startswith("_") and v})
         details = dict(kind=item["kind"], third=item["third"], email=business["CorreoContacto"].lower(),
@@ -107,7 +143,7 @@ def import_rows(db, audit, rows, actor, upload_name):
                    approved_by=None, approved_at=None)
         else:
             details |= dict(id=case_id, audit_id=audit["id"], case_key=item["key"],
-                            ext_id=item["external"], owner=actor["id"], last_at=now())
+                            ext_id=external, owner=actor["id"], last_at=now())
             names = ", ".join(details)
             placeholders = ",".join("?" for _ in details)
             db.execute(f"INSERT INTO cases ({names}) VALUES ({placeholders})", tuple(details.values()))
@@ -220,7 +256,7 @@ def correct_contact(db, row, email, actor):
     values = json.loads(row["source"])["values"]
     values["CorreoContacto"] = email
     output = fill_letter(row["kind"], letter_values(values, row))
-    letter = file_add(db, f"Carta-corregida-{row['id'][:8]}.docx", DOCX, output, actor)
+    letter = file_add(db, letter_filename(row), DOCX, output, actor)
     update(db, row, email=email, revised_email=email, letter=letter, selected=letter, signed=0,
            status="prepared", approved_file=None, approved_email=None, approved_actor=None,
            approved_by=None, approved_at=None)

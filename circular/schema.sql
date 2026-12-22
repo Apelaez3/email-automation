@@ -13,6 +13,10 @@ CREATE TABLE IF NOT EXISTS members (
  PRIMARY KEY (audit_id, person)
 );
 
+CREATE TABLE IF NOT EXISTS audit_letter_settings (
+ audit_id TEXT PRIMARY KEY REFERENCES audits(id), company_code TEXT NOT NULL, defaults TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS files (
  id TEXT PRIMARY KEY, name TEXT NOT NULL, mime TEXT NOT NULL, bytes BLOB NOT NULL,
  sha TEXT NOT NULL, at TEXT NOT NULL, actor TEXT NOT NULL
