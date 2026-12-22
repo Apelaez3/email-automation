@@ -10,7 +10,7 @@ from openpyxl import load_workbook
 
 import app as project
 from browser_security import CSRF_FIELD
-from test_browser_security import form_token
+from test_browser_security import authenticated_client, form_token
 
 
 class EncargosImportTests(unittest.TestCase):
@@ -20,7 +20,7 @@ class EncargosImportTests(unittest.TestCase):
         base = Path(resources.enter_context(tempfile.TemporaryDirectory()))
         resources.enter_context(patch.object(project, 'DATA', base))
         resources.enter_context(patch.dict(project.app.config, TESTING=True))
-        self.client = project.app.test_client()
+        self.client = authenticated_client()
         self.token = form_token(self.client.get('/confirmaciones').get_data(as_text=True))
 
     def job(self, name='Empresa de prueba', nit='000123', cutoff='2026-11-30'):

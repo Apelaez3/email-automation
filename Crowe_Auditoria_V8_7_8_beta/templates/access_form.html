@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }} · Circularizaciones Crowe</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='v81.css') }}">
+<header><h1>{{ title }}</h1>{% include 'access_bar.html' %}</header>
+<main class="access-main">
+  <section>
+    {% for notice in get_flashed_messages() %}<p role="status">{{ notice }}</p>{% endfor %}
+    {% if message %}<p class="error" role="alert">{{ message }}</p>{% endif %}
+    {% if form %}
+    {% if form == 'setup' %}
+    <p>Abre el archivo de configuración en la carpeta de datos y copia su código.</p>
+    <p><code>{{ setup_path }}</code></p>
+    {% elif form == 'password' and g.access_user.change_required %}
+    <p>Usa la contraseña temporal como contraseña actual. Elige una nueva para continuar.</p>
+    {% endif %}
+    <form method="post" class="access-form">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      {% if form in ('login', 'setup') %}
+      <label>Usuario<input name="username" required maxlength="40" autocomplete="username" autocapitalize="none"></label>
+      {% endif %}
+      {% if form == 'setup' %}
+      <label>Código de configuración<input name="code" type="password" required maxlength="128" autocomplete="off"></label>
+      {% elif form == 'password' %}
+      <label>Contraseña actual<input name="current" type="password" required maxlength="128" autocomplete="current-password"></label>
+      {% endif %}
+      <label>{{ 'Contraseña' if form == 'login' else 'Contraseña nueva' }}
+        <input name="password" type="password" required maxlength="128"
+               {% if form == 'login' %}autocomplete="current-password"{% else %}autocomplete="new-password" minlength="15"{% endif %}>
+      </label>
+      {% if form != 'login' %}
+      <label>Repetir contraseña<input name="repeat" type="password" required minlength="15" maxlength="128" autocomplete="new-password"></label>
+      <p class="access-hint">Usa entre 15 y 128 caracteres.</p>
+      {% endif %}
+      <button>{{ {'setup': 'Crear administrador', 'password': 'Guardar contraseña', 'login': 'Entrar'}[form] }}</button>
+    </form>
+    {% else %}
+    <a href="{{ url_for('landing') }}">Volver al inicio</a>
+    {% endif %}
+  </section>
+</main>
+</html>

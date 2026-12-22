@@ -165,7 +165,7 @@ Desde la raíz del proyecto, instala las dependencias de `requirements.txt` en e
 .venv/bin/python -m circular beta
 ```
 
-Abre [Circularizaciones Crowe](http://127.0.0.1:5050). Este comando guarda la base y las evidencias de la beta en `data/beta/`. Para abrir datos de otra instalación, configura `CROWE_DATA_DIR` con la ruta que contiene su `prueba.sqlite` y el directorio de evidencias. En Windows también puedes abrir el iniciador de la distribución. [INICIAR.bat](Crowe_Auditoria_V8_7_8_beta/INICIAR.bat)
+Abre [Circularizaciones Crowe](http://127.0.0.1:5050). Este comando guarda la base y las evidencias de la beta en `data/beta/`. Para abrir datos de otra instalación, configura `CROWE_DATA_DIR` con la ruta que contiene su `prueba.sqlite` y el directorio de evidencias. La primera pantalla indica cómo crear la cuenta de administrador. [Primer acceso y cuentas](Crowe_Auditoria_V8_7_8_beta/README.md#primer-acceso-y-cuentas)
 
 ## Pruebas locales
 

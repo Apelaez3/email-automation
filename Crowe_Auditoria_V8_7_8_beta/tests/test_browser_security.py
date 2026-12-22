@@ -1,6 +1,7 @@
 import datetime
 import json
 import secrets
+from time import time
 import tempfile
 import unittest
 from contextlib import ExitStack
@@ -12,6 +13,7 @@ from unittest.mock import Mock, patch
 from werkzeug.datastructures import MultiDict
 
 import app as project
+from access import DUMMY_HASH, SESSION_FIELD, ensure_access, token_hash
 from browser_security import CSRF_FIELD
 from observability import LocalLogHandler
 
@@ -40,6 +42,20 @@ def form_token(page):
     return next(field['value'] for _, _, fields in Forms(page).forms for field in fields)
 
 
+def authenticated_client(client=None):
+    client = client if client is not None else project.app.test_client()
+    token = secrets.token_urlsafe(32)
+    with project.db() as connection:
+        ensure_access(connection)
+        connection.execute('INSERT OR IGNORE INTO app_users VALUES (?,?,1,1,?,0)',
+                           ('admin.pruebas', DUMMY_HASH, ''))
+        connection.execute('INSERT INTO app_sessions VALUES (?,?,?)',
+                           (token_hash(token), 'admin.pruebas', int(time()) + 3600))
+    with client.session_transaction() as browser:
+        browser[SESSION_FIELD] = token
+    return client
+
+
 class BrowserSecurityTests(unittest.TestCase):
     case = 'CIR-SEGURIDAD-PRUEBA'
 
@@ -50,7 +66,7 @@ class BrowserSecurityTests(unittest.TestCase):
         resources.enter_context(patch.object(project, 'DATA', self.base))
         resources.enter_context(patch.object(project, 'OUTLOOK_AVAILABLE', True))
         resources.enter_context(patch.dict(project.app.config, TESTING=True))
-        self.client = project.app.test_client()
+        self.client = authenticated_client()
 
     def create_job(self, token):
         data = {field: '2025-12-31' if field.startswith('Fecha') else 'Dato de prueba' for field in project.COMMON}
@@ -76,7 +92,7 @@ class BrowserSecurityTests(unittest.TestCase):
         token = form_token(home.get_data(as_text=True))
         self.assertRegex(token, r'^[0-9a-f]{64}$')
         self.assertEqual(token, form_token(self.client.get('/confirmaciones').get_data(as_text=True)))
-        other_session = project.app.test_client()
+        other_session = authenticated_client()
         self.assertNotEqual(token, form_token(other_session.get('/confirmaciones').get_data(as_text=True)))
         cookie = home.headers['Set-Cookie']
         self.assertIn('HttpOnly', cookie)
@@ -113,7 +129,7 @@ class BrowserSecurityTests(unittest.TestCase):
                     self.assertEqual(fields, [])
         self.assertEqual(post_actions, {
             '/encargo', '/encargos/importar', '/importar', '/masivos', '/enviar', f'/firma/{self.case}', f'/editar/{job_id}',
-            '/sincronizar', f'/respuesta/{self.case}', f'/destinatario/{self.case}',
+            '/acceso/salir', '/sincronizar', f'/respuesta/{self.case}', f'/destinatario/{self.case}',
         })
 
     def test_todo_post_sin_token_o_con_token_invalido_se_detiene_antes_de_la_vista(self):
@@ -159,7 +175,9 @@ class BrowserSecurityTests(unittest.TestCase):
     def test_hosts_locales_y_origen_de_la_solicitud(self):
         for base_url in ('http://127.0.0.1:5050', 'http://localhost:5050'):
             with self.subTest(base_url=base_url):
-                self.assertEqual(self.client.get('/', base_url=base_url).status_code, 200)
+                addressed = project.app.test_client().get('/', base_url=base_url)
+                self.assertEqual(addressed.status_code, 302)
+                self.assertTrue(addressed.location.endswith('/acceso'))
         token = form_token(self.client.get('/confirmaciones').get_data(as_text=True))
         blocked_io = Mock(side_effect=AssertionError('No debe abrir la base desde un host u origen ajeno'))
         with patch.object(project, 'db', blocked_io):
@@ -173,6 +191,7 @@ class BrowserSecurityTests(unittest.TestCase):
         token = form_token(self.client.get('/confirmaciones').get_data(as_text=True))
         with patch.dict(project.app.config, SECRET_KEY=secrets.token_bytes(32)):
             self.assertEqual(self.client.post('/encargo', data={CSRF_FIELD: token}).status_code, 403)
+            authenticated_client(self.client)
             refreshed_token = form_token(self.client.get('/confirmaciones').get_data(as_text=True))
             self.assertNotEqual(token, refreshed_token)
             self.create_job(refreshed_token)

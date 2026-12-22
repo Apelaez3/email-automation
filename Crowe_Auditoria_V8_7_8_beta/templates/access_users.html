@@ -1,0 +1,58 @@
+{% macro permission_options(selected, admin=false) %}
+<fieldset>
+  <legend>Permisos</legend>
+  <label class="access-check"><input type="checkbox" name="administrator" value="1" {% if admin %}checked{% endif %}> Administrar usuarios y tener todos los permisos</label>
+  {% for key, label in permissions.items() %}
+  <label class="access-check"><input type="checkbox" name="permissions" value="{{ key }}" {% if key in selected %}checked{% endif %}> {{ label }}</label>
+  {% endfor %}
+  <small>Preparar, descargar o enviar también habilita la consulta.</small>
+</fieldset>
+{% endmacro %}
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Usuarios · Circularizaciones Crowe</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='v81.css') }}">
+<header><h1>Usuarios</h1>{% include 'access_bar.html' %}</header>
+<main class="access-account-list">
+  {% for notice in get_flashed_messages() %}<p role="status">{{ notice }}</p>{% endfor %}
+  {% if message %}<p class="error" role="alert">{{ message }}</p>{% endif %}
+  <section>
+    <h2>Nueva cuenta</h2>
+    <form method="post" class="access-form">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      <label>Usuario<input name="username" required minlength="3" maxlength="40" autocomplete="off" autocapitalize="none"></label>
+      <label>Contraseña temporal<input name="password" type="password" required minlength="15" maxlength="128" autocomplete="new-password"></label>
+      {{ permission_options(['read']) }}
+      <button>Crear cuenta</button>
+    </form>
+  </section>
+  <section>
+    <h2>Cuentas registradas</h2>
+    {% for account in accounts %}
+    <details class="access-account">
+      <summary><strong>{{ account.username }}</strong> · {{ 'Administración' if account.administrator else 'Usuario' }} · {{ 'Activa' if account.enabled else 'Desactivada' }}</summary>
+      {% if not account.administrator %}
+      {% set selected = account.permissions.split(',') %}
+      <p>{% for key in selected if key in permissions %}{{ permissions[key] }}{% if not loop.last %} · {% endif %}{% else %}Sin permisos asignados{% endfor %}</p>
+      {% endif %}
+      {% if account.change_required %}<p>Debe cambiar su contraseña temporal.</p>{% endif %}
+      <form method="post" action="{{ url_for('access.update_user', username=account.username) }}" class="access-form">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <label class="access-check"><input type="checkbox" name="enabled" value="1" {% if account.enabled %}checked{% endif %}> Cuenta activa</label>
+        {{ permission_options(account.permissions.split(','), account.administrator) }}
+        <button name="action" value="save">Guardar acceso</button>
+      </form>
+      {% if account.username != g.access_user.username %}
+      <form method="post" action="{{ url_for('access.update_user', username=account.username) }}" class="access-form">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <label>Nueva contraseña temporal<input name="password" type="password" required minlength="15" maxlength="128" autocomplete="new-password"></label>
+        <button name="action" value="reset">Restablecer contraseña</button>
+      </form>
+      {% endif %}
+    </details>
+    {% endfor %}
+  </section>
+</main>
+</html>

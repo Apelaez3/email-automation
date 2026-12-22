@@ -34,7 +34,7 @@ def install_browser_security(app):
         abort(403, 'El formulario no es válido para esta sesión. Recargue la página e inténtelo de nuevo.')
 
     @app.before_request
-    def validate_request():
+    def validate_source():
         host = request.host.lower()
         if host not in LOCAL_HOSTS:
             abort(400, 'Abra la aplicación desde http://127.0.0.1:5050.')
@@ -46,6 +46,10 @@ def install_browser_security(app):
         if not nonce or (origin is not None and origin != f'{request.scheme}://{host}'):
             reject_form()
 
+    def validate_form():
+        if request.method not in WRITE_METHODS:
+            return
+        nonce = session[SESSION_NONCE]
         submitted = request.form.getlist(CSRF_FIELD)
         if len(submitted) != 1:
             reject_form()
@@ -57,3 +61,5 @@ def install_browser_security(app):
         if g.get('csrf_form_rendered'):
             response.cache_control.no_store = True
         return response
+
+    return validate_form

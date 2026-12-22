@@ -11,6 +11,7 @@ from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock, patch
 
 import app as project
+from test_browser_security import authenticated_client
 from test_outlook_tracking import Collection
 
 
@@ -150,7 +151,7 @@ class SendRecoveryTests(unittest.TestCase):
         _, _, current_note, blocked = project.tracking()[self.case]
         self.assertEqual(blocked, 1)
         self.assertIn(note, current_note)
-        with project.app.test_client().get('/seguimiento') as response:
+        with authenticated_client().get('/seguimiento') as response:
             self.assertIn(note, response.get_data(as_text=True))
         with self.assertRaisesRegex(ValueError, 'bloqueado'):
             project.send(self.case, self.record)
@@ -180,7 +181,7 @@ class SendRecoveryTests(unittest.TestCase):
         self.assertEqual(confirmed['evidencia'], evidence)
         self.assertEqual(list(self.evidence_dir.glob('*.msg')), [self.evidence_dir / evidence])
         self.assertEqual(len(list(self.evidence_dir.glob('*.pdf'))), 1)
-        with project.app.test_client().get(f'/evidencia/{self.case}/{evidence}') as response:
+        with authenticated_client().get(f'/evidencia/{self.case}/{evidence}') as response:
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.data, message.Subject.encode())
         self.assertEqual(self.outlook.send_calls, 1)

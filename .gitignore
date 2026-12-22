@@ -3,3 +3,6 @@ __pycache__/
 data/
 .env
 .DS_Store
+Crowe_Auditoria_V8_7_8_beta/primer-administrador.txt
+Crowe_Auditoria_V8_7_8_beta/prueba.sqlite*
+Crowe_Auditoria_V8_7_8_beta/evidencias/

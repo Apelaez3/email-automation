@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 import app as project
 from browser_security import CSRF_FIELD
 from observability import LOG_BACKUPS, LocalLogHandler
-from test_browser_security import form_token
+from test_browser_security import authenticated_client, form_token
 
 
 class LocalObservabilityTests(unittest.TestCase):
@@ -31,7 +31,7 @@ class LocalObservabilityTests(unittest.TestCase):
         resources.enter_context(patch.object(project, 'OUTLOOK_AVAILABLE', True))
         resources.enter_context(patch.object(project, 'OBSERVATION_STARTED_AT', self.now))
         resources.enter_context(patch.dict(project.app.config, TESTING=True, PROPAGATE_EXCEPTIONS=False))
-        self.client = project.app.test_client()
+        self.client = authenticated_client()
 
     def logs(self):
         return [json.loads(line) for line in self.log_path.read_text(encoding='utf-8').splitlines()]

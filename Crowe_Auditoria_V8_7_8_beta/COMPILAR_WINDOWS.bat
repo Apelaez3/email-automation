@@ -9,7 +9,7 @@ if exist .venv\Scripts\python.exe (
 if errorlevel 1 goto fail
 :deps
 .buildvenv\Scripts\python -m pip install -r requirements.txt pyinstaller || goto fail
-.buildvenv\Scripts\python -m PyInstaller --noconfirm --onefile --windowed --name CroweAuditoria --add-data "plantillas;plantillas" --add-data "static;static" --add-data "Base de datos confirmaciones.xlsx;." --add-data "VERSION;." --add-data "Terceros.xlsx;." --add-data "survey_templates.json;." --hidden-import win32com.client --hidden-import pythoncom --hidden-import pywintypes --hidden-import win32timezone --collect-submodules dns launcher_exe.py || goto fail
+.buildvenv\Scripts\python -m PyInstaller --noconfirm --onefile --windowed --name CroweAuditoria --add-data "plantillas;plantillas" --add-data "static;static" --add-data "templates;templates" --add-data "Base de datos confirmaciones.xlsx;." --add-data "VERSION;." --add-data "Terceros.xlsx;." --add-data "survey_templates.json;." --hidden-import win32com.client --hidden-import pythoncom --hidden-import pywintypes --hidden-import win32timezone --collect-submodules dns launcher_exe.py || goto fail
 echo Ejecutable en dist\CroweAuditoria.exe
 pause
 

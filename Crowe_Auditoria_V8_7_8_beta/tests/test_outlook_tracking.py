@@ -14,7 +14,7 @@ from openpyxl import load_workbook
 
 import app as project
 from browser_security import CSRF_FIELD
-from test_browser_security import form_token
+from test_browser_security import authenticated_client, form_token
 
 
 class Collection(list):
@@ -83,7 +83,7 @@ class OutlookTrackingTests(unittest.TestCase):
         resources.enter_context(patch.object(project, 'DATA', self.base))
         resources.enter_context(patch.object(project, 'OUTLOOK_AVAILABLE', True))
         resources.enter_context(patch.dict(project.app.config, TESTING=True))
-        self.client = project.app.test_client()
+        self.client = authenticated_client()
         self.send = resources.enter_context(patch.object(project, 'send'))
         self.sent_on = datetime.datetime.now().replace(microsecond=0) - datetime.timedelta(days=6)
         self.inbox = SimpleNamespace(Items=Collection(), Folders=[], StoreID='store-ficticio')

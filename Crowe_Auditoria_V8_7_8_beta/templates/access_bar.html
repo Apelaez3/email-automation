@@ -1,0 +1,18 @@
+{% if g.access_user %}
+<nav aria-label="Cuenta" class="access-nav">
+  <a href="{{ url_for('landing') }}">Inicio</a>
+  {% if can_access('read') %}
+  <a href="{{ url_for('home') }}">Confirmaciones</a>
+  <a href="{{ url_for('surveys.page') }}">Encuestas</a>
+  {% endif %}
+  {% if g.access_user.administrator and not g.access_user.change_required %}
+  <a href="{{ url_for('access.users') }}">Usuarios</a>
+  {% endif %}
+  <span>{{ g.access_user.username }}</span>
+  <a href="{{ url_for('access.password') }}">Cambiar contraseña</a>
+  <form method="post" action="{{ url_for('access.logout') }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <button type="submit">Cerrar sesión</button>
+  </form>
+</nav>
+{% endif %}

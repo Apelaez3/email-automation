@@ -23,6 +23,16 @@ Aplicación local para gestionar confirmaciones externas de auditoría. Reúne e
 | Crear encargos, importar terceros, generar cartas, cargar PDF y exportar informes | Disponible | Disponible |
 | Enviar, sincronizar respuestas y generar recordatorios | Outlook clásico con una sola cuenta que coincida con el remitente del encargo | Integración de correo no disponible |
 
+### Primer acceso y cuentas
+
+1. Abre la beta y sigue la pantalla **Crear el primer administrador**. El aplicativo crea `primer-administrador.txt` en la carpeta de datos e indica su ruta. Si se abre el EXE de Windows, la carpeta es `%LOCALAPPDATA%\Crowe\Auditoria`. Con los iniciadores por script, se usa la carpeta de la beta o la ruta configurada en `CROWE_DATA_DIR`.
+2. Copia el código del archivo, elige un usuario y crea una contraseña de 15 a 128 caracteres. El código deja de servir cuando se crea la primera cuenta. Inicia sesión con esa cuenta.
+3. En **Usuarios**, crea las cuentas con contraseña temporal y asigna los permisos necesarios. Cada persona debe cambiar su contraseña temporal al entrar. Los administradores pueden restablecer contraseñas, reactivar cuentas y revisar los permisos asignados.
+
+Los permisos de consulta, preparación, descarga y envío manual se aplican por cuenta en toda la base de esa instalación. La sincronización manual necesita permiso de envío porque también puede disparar recordatorios. Los administradores tienen todos los permisos, incluida la administración de usuarios. Cambiar permisos, desactivar una cuenta o restablecer su contraseña cierra las sesiones de esa cuenta. Las sesiones vencen a las ocho horas. Los recordatorios automáticos siguen sujetos a la configuración de la beta y a la cuenta de Outlook del encargo.
+
+Si ya tienes una instalación, abre la versión actualizada con la misma carpeta de datos. Las cuentas se guardan junto con los encargos en `prueba.sqlite` y entran en el mismo respaldo. Para distribuir el acceso con el EXE, recompila con `COMPILAR_WINDOWS.bat`.
+
 ## Guía de uso
 
 1. **Crea y selecciona el encargo.** Completa el formulario o usa **Crear encargos desde Excel** para crear varios. Descarga la plantilla, llena una fila por encargo en la hoja `Encargos` y carga el `.xlsx` con **Validar y crear encargos**. Conserva los encabezados e indica las fechas en formato `DD/MM/AAAA`. Si alguna fila tiene errores o repite la razón social, el NIT y el corte de otro encargo, corrige las filas indicadas y vuelve a cargar el archivo completo. Luego selecciona el encargo que vas a usar. Para enviar desde Windows, indica la cuenta de Outlook como remitente. Para completar la sigla de un encargo existente, usa **Editar encargo**.

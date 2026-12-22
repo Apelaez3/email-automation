@@ -18,7 +18,7 @@ from werkzeug.http import parse_options_header
 
 import app as project
 from browser_security import CSRF_FIELD
-from test_browser_security import form_token
+from test_browser_security import authenticated_client, form_token
 from test_outlook_send_recovery import Outlook
 from test_outlook_tracking import Mail as ReceivedMail
 
@@ -31,7 +31,7 @@ class CircularizationIdTests(unittest.TestCase):
         resources.enter_context(patch.object(project, 'DATA', self.base))
         resources.enter_context(patch.dict(project.app.config, TESTING=True))
         resources.enter_context(patch('email_validation.domain_issue', return_value=''))
-        self.client = project.app.test_client()
+        self.client = authenticated_client()
         self.token = form_token(self.client.get('/confirmaciones').get_data(as_text=True))
 
     def job_fields(self, code='SMR', cutoff='2026-12-31', name='Empresa de prueba', nit='0001', emission=None):
@@ -156,7 +156,7 @@ class CircularizationIdTests(unittest.TestCase):
         barrier = Barrier(2, timeout=8)
 
         def upload(name):
-            client = project.app.test_client()
+            client = authenticated_client()
             token = form_token(client.get('/confirmaciones').get_data(as_text=True))
             barrier.wait()
             return self.import_rows(job_id, [('BANCOS', name, '')], client=client, token=token).status_code
