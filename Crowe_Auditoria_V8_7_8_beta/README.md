@@ -82,6 +82,16 @@ flowchart TB
 
 ## Datos, respaldo y diagnóstico
 
+### Verificación de archivos y enlaces
+
+La beta analiza los Excel que se cargan, los PDF firmados y los adjuntos antes de incorporarlos o enviarlos. Antes de archivar un correo de Outlook, analiza su `.msg`, los adjuntos extraídos y los enlaces del cuerpo. Si hay una detección, un archivo cifrado que el motor señala o un fallo de análisis, la operación se bloquea y el original recibido permanece en Outlook. El tablero registra los bloqueos de sincronización. Un `.msg` archivado antes de este control se conserva en disco y requiere revisión desde el buzón corporativo para consultarlo.
+
+Instala **ClamAV** con una base de firmas actualizada en el equipo donde corre la beta. El proceso busca `clamscan` en `PATH` o utiliza una ruta absoluta configurada en `CROWE_CLAMSCAN`. Cuando el motor está ausente o falla, las cargas, los envíos con adjuntos y las descargas de evidencia que requieren análisis se bloquean. El límite es de 100 MiB por archivo. [Documentación de ClamAV](https://docs.clamav.net/manual/Usage/Scanning.html)
+
+Los enlaces web del correo requieren HTTPS y un dominio exacto permitido. Microsoft Forms está incluido y las encuestas además validan el formato del enlace de respuesta. TI puede agregar dominios exactos de la firma en `CROWE_TRUSTED_LINK_HOSTS`, separados por comas y sin comodines, protocolos ni puertos. Esto también aplica a las firmas de Outlook. Si Microsoft 365 reescribe enlaces o añade recursos en la firma, verifica el flujo real con TI. La aplicación comprueba el destino sin visitar los enlaces.
+
+La lista de dominios filtra destinos y la reputación en tiempo de clic se controla en el buzón. En Microsoft 365, TI puede revisar las políticas **Safe Links** y **Safe Attachments** para cubrir los mensajes antes de que el aplicativo los lea. [Safe Links](https://learn.microsoft.com/en-us/defender-office-365/safe-links-about) · [Safe Attachments](https://learn.microsoft.com/en-us/defender-office-365/safe-attachments-about)
+
 | Archivo o carpeta | Contenido |
 | --- | --- |
 | `prueba.sqlite` | Encargos, terceros, PDF firmados, estados, intentos de envío e historial de sincronización. |

@@ -64,6 +64,7 @@ class BrowserSecurityTests(unittest.TestCase):
         self.addCleanup(resources.close)
         self.base = Path(resources.enter_context(tempfile.TemporaryDirectory()))
         resources.enter_context(patch.object(project, 'DATA', self.base))
+        resources.enter_context(patch('content_security.scan_files'))
         resources.enter_context(patch.object(project, 'OUTLOOK_AVAILABLE', True))
         resources.enter_context(patch.dict(project.app.config, TESTING=True))
         self.client = authenticated_client()

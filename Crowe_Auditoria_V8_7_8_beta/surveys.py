@@ -1,12 +1,15 @@
 import json, html, re, datetime, time, uuid, unicodedata
 from pathlib import Path
 from io import BytesIO
-from urllib.parse import urlsplit,parse_qs
+from contextlib import closing
+from tempfile import TemporaryDirectory
 from flask import Blueprint,request,render_template,redirect,url_for,send_file,flash,get_flashed_messages,abort
 from openpyxl import Workbook,load_workbook
 from openpyxl.worksheet.datavalidation import DataValidation
 from email_validation import issue,require,retry_dns,require_team
 from circularization_ids import initialize_reservations,next_circularization_id,LETTER_CODES,normalize_company_code
+import content_security
+from content_security import check_mail_links, extract_attachments, read_checked_upload, valid_forms_url as valid_link
 TYPES={'FRG':'Fraude general','FRA':'Fraude 5411','SAG':'SAGRILAFT','PTE':'PTEE','TEC':'Tecnología'}
 LINKS=['FRG','FRA','SAG','PTE','501','5440']
 TEMPLATES=json.loads(Path(__file__).with_name('survey_templates.json').read_text(encoding='utf-8'))
@@ -23,12 +26,6 @@ def render_survey_body(kind, cutoff, links):
 def team_cc(d, recipient, extra=""):
  excluded={recipient.strip().casefold(),d.get("CorreoRemitente", "").strip().casefold(),""}
  return "; ".join(sorted(({d.get(h, "").strip().casefold() for h in ("CorreoAsistenteAuditoria","CorreoSeniorAuditoria")} | {extra.strip().casefold()}) - excluded))
-
-def valid_link(s):
- try:u=urlsplit(s)
- except ValueError:return False
- q={k.lower():v for k,v in parse_qs(u.query).items()}
- return u.scheme=='https' and u.netloc.lower() in ('forms.office.com','forms.microsoft.com','forms.cloud.microsoft') and (bool(re.fullmatch(r'/r/[A-Za-z0-9_-]+/?',u.path,re.I)) or (u.path.lower()=='/pages/responsepage.aspx' and bool(q.get('id')))) and not set(q).intersection({'sharetoken','token'})
 
 def ensure_tracking(c):
  c.execute('create table if not exists surveys(id text primary key,job text,kind text,name text,role text,email text,sent text default "",response text default "",note text default "",extra_cc text not null default "")')
@@ -168,8 +165,8 @@ def register(app, core):
  def upload():
   j=request.form['job'];count=0;errors=[]
   try:
-   w=load_workbook(request.files['excel'],read_only=True,data_only=True)
-   with core.db() as c:
+   excel=read_checked_upload(request.files['excel'].stream,'.xlsx')
+   with closing(load_workbook(BytesIO(excel),read_only=True,data_only=True,keep_links=False)) as w, core.db() as c:
     c.execute('begin immediate');setup(c);d=job(c,j);initialize_reservations(c);counters={}
     for n,row in enumerate(w['Destinatarios'].iter_rows(min_row=2,values_only=True),2):
      if not any(row):continue
@@ -180,7 +177,7 @@ def register(app, core):
      c.execute('insert into surveys(id,job,kind,name,role,email,extra_cc) values(?,?,?,?,?,?,?)',(i,j,k,name,role,email,extra.strip().lower()));c.execute('insert into survey_individual values(?,?,?)',(i,l1,l2));count+=1
      problem=problems((i,k,name,role,email,'','','',extra),dict(zip(['501','5440'] if k=='TEC' else [k],[l1,l2])),c)
      if problem:errors.append(f'Fila {n}: {name}: {problem}')
-   w.close();flash(f'{count} registros importados. '+ ' | '.join(errors))
+   flash(f'{count} registros importados. '+ ' | '.join(errors))
   except Exception as e:flash(str(e))
   return redirect(url_for('surveys.page',job=j))
  @bp.post('/manual')
@@ -252,7 +249,11 @@ def register(app, core):
     if not default:m.SendUsingAccount=a
     core.verify_sender_account(m,sender,s,default,'antes de abrir');m.Display();time.sleep(2);core.verify_sender_account(m,sender,s,default,'después de abrir')
     m.To=r[4];m.CC=team_cc(d,r[4],r[8]);m.Subject=f'{i} | {"Recordatorio | " if reminder else ""}{TYPES[r[1]]} | {d["NombreCompaniaAuditada"]}'
-    m.HTMLBody='<div>'+text+'</div><br>'+(m.HTMLBody or '');core.verify_sender_account(m,sender,s,default,'antes de enviar')
+    html_body='<div>'+text+'</div><br>'+(m.HTMLBody or '')
+    check_mail_links(html_body)
+    with TemporaryDirectory() as staging:
+     content_security.scan_files(extract_attachments(m,Path(staging)))
+    m.HTMLBody=html_body;core.verify_sender_account(m,sender,s,default,'antes de enviar')
     with core.db() as c:c.execute('update surveys set note=? where id=?',('Intento pendiente de verificar',i));history(c,i,'Intento',m.Subject+' | '+r[4]+' | CC: '+m.CC+' | '+json.dumps({k:ls[k] for k in keys}))
     submission_started=True
     m.Send()

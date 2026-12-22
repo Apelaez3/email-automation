@@ -11,6 +11,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from flask import g, got_request_exception, has_request_context, request
+from content_security import ContentBlocked
 
 
 SERVICE = 'circularizaciones'
@@ -39,6 +40,7 @@ SYNC_ERRORS = {
     'sent_item': 'Procesamiento de correo enviado',
     'send_reconciliation': 'Conciliación de intentos de envío',
     'incoming_evidence': 'Archivo de evidencia recibida',
+    'content_security': 'Contenido bloqueado o pendiente de verificación',
     'inbox_item': 'Procesamiento de correo recibido',
     'inbox_subfolder': 'Acceso a subcarpeta',
     'account_unavailable': 'Cuenta original no disponible',
@@ -51,6 +53,7 @@ ERROR_LABELS = {
     'filesystem': 'acceso a archivos',
     'dependency_missing': 'dependencia ausente',
     'invalid_data': 'datos o configuración inválidos',
+    'content_security': 'verificación de contenido',
     'unexpected': 'error inesperado',
 }
 
@@ -70,6 +73,8 @@ def duration_ms(start):
 
 
 def error_type(error):
+    if isinstance(error, ContentBlocked):
+        return 'content_security'
     if type(error).__module__ == 'pywintypes' and type(error).__name__ == 'com_error':
         return 'outlook_com'
     if isinstance(error, sqlite3.Error):

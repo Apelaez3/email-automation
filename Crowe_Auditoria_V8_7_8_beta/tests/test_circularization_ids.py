@@ -29,6 +29,7 @@ class CircularizationIdTests(unittest.TestCase):
         self.addCleanup(resources.close)
         self.base = Path(resources.enter_context(tempfile.TemporaryDirectory()))
         resources.enter_context(patch.object(project, 'DATA', self.base))
+        resources.enter_context(patch('content_security.scan_files'))
         resources.enter_context(patch.dict(project.app.config, TESTING=True))
         resources.enter_context(patch('email_validation.domain_issue', return_value=''))
         self.client = authenticated_client()

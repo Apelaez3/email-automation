@@ -13,8 +13,11 @@ import datetime
 if sys.platform == "win32":
  import win32timezone
 import logging
+import content_security
 from access import install_access
 from browser_security import install_browser_security
+from content_security import (MAX_FILE_BYTES, ContentBlocked, check_mail_links, extract_attachments,
+                              read_checked_upload, scan_bytes)
 from circularization_ids import (
  COMPANY_CODE_FIELD, ID_PATTERN, initialize_reservations,
  next_circularization_id, normalize_company_code, reserve_id,
@@ -216,8 +219,8 @@ def importar_encargos():
  if not source or not source.filename.lower().endswith('.xlsx'):
   return home(job_import_error='Seleccione un archivo .xlsx de encargos.'), 400
  try:
-  rows = read_job_workbook(source.stream)
- except ImportValidationError as ex:
+  rows = read_job_workbook(BytesIO(read_checked_upload(source.stream, '.xlsx')))
+ except (ContentBlocked, ImportValidationError) as ex:
   return home(job_import_error=str(ex)), 400
  except Exception:
   return home(job_import_error='No se pudo leer el Excel. Descargue la plantilla y guarde el archivo en formato .xlsx.'), 400
@@ -259,8 +262,8 @@ def importar():
  try:
   if request.form.get('manual')=='1':
    w=Workbook();sh=w.active;sh.title='Terceros';sh.append(THIRD);sh.append([request.form.get(h,'') for h in THIRD]);excel=BytesIO();w.save(excel);excel.seek(0)
-  else:excel=BytesIO(request.files['excel'].read())
-  with closing(load_workbook(excel,read_only=True,data_only=True)) as workbook, db() as c:
+  else:excel=BytesIO(read_checked_upload(request.files['excel'].stream,'.xlsx'))
+  with closing(load_workbook(excel,read_only=True,data_only=True,keep_links=False)) as workbook, db() as c:
    sheet_rows=iter(workbook['Terceros'].values)
    headers=list(next(sheet_rows,()))
    headers=normalize_third_headers(headers)
@@ -344,16 +347,23 @@ def signed_ids():
 @app.post('/firma/<id>')
 def firma(id):
  if id not in dict(records()):return 'No encontrado',404
- f=request.files.get('pdf'); data=f.read() if f else b''
+ f=request.files.get('pdf'); data=f.read(MAX_FILE_BYTES+1) if f else b''
  if not data.startswith(b'%PDF-') or b'%%EOF' not in data[-2048:]:return home('Archivo PDF inválido.')
  if id in signed_ids():return home('Ya existe un PDF para este ID. No se sobrescribe evidencia.')
+ scan_bytes(data,'.pdf')
  with db() as c:c.execute('insert into firmas values (?,?,?)',(id,data,datetime.datetime.now().isoformat()))
  return redirect(url_for('home',cliente=key(dict(records())[id])))
 @app.get('/firmada/<id>')
 def firmada(id):
  signed_ids()
  with db() as c:r=c.execute('select pdf from firmas where id=?',(id,)).fetchone()
- return send_file(BytesIO(r[0]),download_name=id+'.pdf',as_attachment=True) if r else ('No encontrado',404)
+ if not r:return 'No encontrado',404
+ scan_bytes(r[0],'.pdf')
+ return send_file(BytesIO(r[0]),download_name=id+'.pdf',as_attachment=True)
+
+@app.errorhandler(ContentBlocked)
+def content_blocked(error):
+ return render_template('access_form.html',title='Contenido bloqueado',message=str(error)),422
 @app.route('/editar/<id>',methods=['GET','POST'])
 def editar(id):
  old=dict(jobs()).get(id)
@@ -511,7 +521,9 @@ def send(i,d,draft=False,reminder=False):
   signed_ids()
   with db() as c:pdf=c.execute('select pdf from firmas where id=?',(i,)).fetchone()
   if not pdf:raise ValueError('Falta PDF')
+  scan_bytes(pdf[0],'.pdf')
   pythoncom.CoInitialize()
+  mail=None; submission_started=False
   try:
    outlook=win32com.client.Dispatch('Outlook.Application'); session=outlook.Session
    chosen=(e[-1]['sender'] if reminder else d.get('CorreoRemitente','')).strip().lower()
@@ -530,16 +542,25 @@ def send(i,d,draft=False,reminder=False):
    mail.Subject=f"{i} | Confirmación | {d['NombreCompaniaAuditada']} | {d['FechaCorte']}"
    sig=mail.HTMLBody or ''
    content='<div>'+html.escape(body(d)).replace('\n','<br>')+'</div><br>'
-   mail.HTMLBody=content+sig
+   html_body=content+sig
+   check_mail_links(html_body)
+   mail.HTMLBody=html_body
    with tempfile.TemporaryDirectory() as tmp:
+    content_security.scan_files(extract_attachments(mail,Path(tmp)))
     p=Path(tmp)/(i+'.pdf');p.write_bytes(pdf[0]);mail.Attachments.Add(str(p))
     verify_sender_account(mail,sender,session,use_default,"antes de enviar")
     if draft:return
     attempt_id=begin_send_attempt(i,sender,normalize_smtp(d['CorreoContacto']),mail.Subject,pdf[0],reminder)
+    submission_started=True
     try:mail.Send()
     except Exception as ex:
      raise ValueError('Outlook Send (cuenta seleccionada): '+str(ex)) from ex
     mark_send_submitted(attempt_id,i,sender)
+  except Exception:
+   if mail is not None and not submission_started:
+    try:mail.Close(1)
+    except Exception:pass
+   raise
   finally:pythoncom.CoUninitialize()
 @app.post('/borrador/<id>')
 def borrador(id):
@@ -557,11 +578,14 @@ def masivos():
  if selected not in {key(d) for _,d in jobs()}:return home('Seleccione un encargo válido.')
  rows=dict(records()); signed=signed_ids(); errors=[]; batch=[];seen=set()
  for f in request.files.getlist('pdfs'):
-  i=match_pdf_id(f.filename, [x for x,d in rows.items() if key(d)==selected]);data=f.read()
+  i=match_pdf_id(f.filename, [x for x,d in rows.items() if key(d)==selected])
   if i not in rows or key(rows[i])!=selected:errors.append(f.filename+': ID ajeno al encargo o no encontrado');continue
   if i in signed:errors.append(f.filename+': ya cargado (conservado)');continue
   if i in seen:errors.append(f.filename+': duplicado en lote');continue
+  data=f.read(MAX_FILE_BYTES+1)
   if not data.startswith(b'%PDF-') or b'%%EOF' not in data[-2048:]:errors.append(f.filename+': PDF inválido');continue
+  try:scan_bytes(data,'.pdf')
+  except ContentBlocked as ex:errors.append(f.filename+': '+str(ex));continue
   seen.add(i);batch.append((i,data,datetime.datetime.now().isoformat()))
  with db() as c:c.executemany('insert into firmas values(?,?,?)',batch)
  return home(f'PDF cargados correctamente: {len(batch)}. PDF rechazados: {len(errors)}.'+('\n'+'\n'.join(errors) if errors else ''))
@@ -767,28 +791,42 @@ def evidence_file(id,name):
     return 'No encontrado',404
  f=DATA/'evidencias'/id/name
  if not f.is_file():return 'Evidencia no disponible. Copie la carpeta evidencias anterior.',404
- return send_file(f,as_attachment=True,download_name=name)
+ with f.open('rb') as evidence:
+  raw=evidence.read(MAX_FILE_BYTES+1)
+ if len(raw)>MAX_FILE_BYTES or verified_evidence(id,name)!=hashlib.sha256(raw).hexdigest():
+  raise ContentBlocked('La evidencia no tiene una verificación vigente en la aplicación. Consúltala en el buzón corporativo.')
+ scan_bytes(raw,'.msg')
+ return send_file(BytesIO(raw),as_attachment=True,download_name=name)
+
+def verified_evidence(case_id,name,digest=None):
+ with db() as c:
+  c.execute('create table if not exists verified_evidence (case_id text, name text, digest text not null, primary key(case_id,name))')
+  if digest is not None:
+   c.execute('insert or replace into verified_evidence values (?,?,?)',(case_id,name,digest))
+   return digest
+  row=c.execute('select digest from verified_evidence where case_id=? and name=?',(case_id,name)).fetchone()
+ return row[0] if row else None
 
 def archive(mail,i,kind,token=None):
  folder=DATA/'evidencias'/i
  folder.mkdir(parents=True,exist_ok=True)
  token=token or uuid.uuid4().hex
  target=folder/f'{kind}_{token}.msg'
- if target.is_file():return target.name
- with tempfile.TemporaryDirectory(dir=folder) as staging:
+ if target.is_file() and verified_evidence(i,target.name):return target.name
+ check_mail_links(getattr(mail,'HTMLBody',''),getattr(mail,'Body',''))
+ staging_root=DATA/'.analisis'
+ staging_root.mkdir(mode=0o700,exist_ok=True)
+ with tempfile.TemporaryDirectory(dir=staging_root) as staging:
   staged_message=Path(staging)/target.name
   mail.SaveAs(str(staged_message),3)
-  attachments=[]
-  for j in range(1,mail.Attachments.Count+1) if kind!='salida' else ():
-   attachment=mail.Attachments.Item(j)
-   name=re.sub(r'[^\w. -]','_',str(attachment.FileName)).rstrip(' .') or 'adjunto'
-   staged_attachment=Path(staging)/f'{token}_{j}_{name}'
-   attachment.SaveAsFile(str(staged_attachment))
-   attachments.append(staged_attachment)
+  attachments=extract_attachments(mail,Path(staging))
+  content_security.scan_files([staged_message,*attachments])
+  digest=hashlib.sha256(staged_message.read_bytes()).hexdigest()
   for attachment in attachments:
-   attachment.replace(folder/attachment.name)
+   attachment.replace(folder/f'{token}_{attachment.name}')
   # The .msg is only published after all of its attachments are in place.
   staged_message.replace(target)
+  verified_evidence(i,target.name,digest)
  return target.name
 
 def due(e,now):
@@ -1004,6 +1042,7 @@ def sync_outlook(diagnostics=None, full_scan=False):
  details=[]
 
  def record_error(category,description,error=None):
+  if isinstance(error,ContentBlocked):category='content_security'
   diagnostics.errors[category]+=1
   if diagnostics.errors[category]<=3:
    log_event(TELEMETRY,"outlook.sync.item_error",logging.WARNING,error_type=error_type(error) if error else "invalid_data",errors={category:1},com_code=getattr(error,"hresult",None),exception_class=type(error).__name__ if error else None,missing_module=getattr(error,"name",None) if isinstance(error,ModuleNotFoundError) else None)

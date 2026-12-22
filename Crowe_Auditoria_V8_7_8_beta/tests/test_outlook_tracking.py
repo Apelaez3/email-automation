@@ -81,6 +81,7 @@ class OutlookTrackingTests(unittest.TestCase):
         self.addCleanup(resources.close)
         self.base = Path(resources.enter_context(tempfile.TemporaryDirectory()))
         resources.enter_context(patch.object(project, 'DATA', self.base))
+        resources.enter_context(patch('content_security.scan_files'))
         resources.enter_context(patch.object(project, 'OUTLOOK_AVAILABLE', True))
         resources.enter_context(patch.dict(project.app.config, TESTING=True))
         self.client = authenticated_client()
@@ -307,7 +308,8 @@ class OutlookTrackingTests(unittest.TestCase):
         self.assertEqual(project.tracking()[self.case], (self.outgoing, '', old_note, 1))
         self.assertEqual(project.response_meta()[self.case], (previous_date, 'Automático', 'anterior.msg'))
         with self.client.get(f'/evidencia/{self.case}/anterior.msg') as response:
-            self.assertEqual(response.data, b'evidencia anterior ficticia')
+            self.assertEqual(response.status_code, 422)
+            self.assertIn('no tiene una verificación vigente', response.text)
 
         confirmed = previous_date[:10]
         project.update(self.case, self.outgoing, confirmed, 'Estado anterior', 1)

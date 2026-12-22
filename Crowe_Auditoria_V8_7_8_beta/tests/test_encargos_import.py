@@ -19,6 +19,7 @@ class EncargosImportTests(unittest.TestCase):
         self.addCleanup(resources.close)
         base = Path(resources.enter_context(tempfile.TemporaryDirectory()))
         resources.enter_context(patch.object(project, 'DATA', base))
+        resources.enter_context(patch('content_security.scan_files'))
         resources.enter_context(patch.dict(project.app.config, TESTING=True))
         self.client = authenticated_client()
         self.token = form_token(self.client.get('/confirmaciones').get_data(as_text=True))

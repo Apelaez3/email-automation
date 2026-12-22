@@ -13,6 +13,7 @@ from unittest.mock import Mock, patch
 import app as project
 from test_browser_security import authenticated_client
 from test_outlook_tracking import Collection
+from content_security import ContentBlocked
 
 
 class OutlookAttachment:
@@ -95,6 +96,7 @@ class SendRecoveryTests(unittest.TestCase):
         self.base = Path(resources.enter_context(tempfile.TemporaryDirectory()))
         self.evidence_dir = self.base / 'evidencias' / self.case
         resources.enter_context(patch.object(project, 'DATA', self.base))
+        resources.enter_context(patch('content_security.scan_files'))
         resources.enter_context(patch.object(project, 'OUTLOOK_AVAILABLE', True))
         resources.enter_context(patch.dict(project.app.config, TESTING=True))
         resources.enter_context(patch.object(project.time, 'sleep'))
@@ -282,6 +284,26 @@ class SendRecoveryTests(unittest.TestCase):
         self.assertEqual(len(list(self.evidence_dir.glob('*.msg'))), 1)
         self.assertEqual(message.archive_calls, 1)
         self.assertEqual(self.outlook.send_calls, 1)
+
+    def test_antivirus_bloquea_pdf_antes_de_abrir_outlook(self):
+        with patch('content_security.scan_files', side_effect=ContentBlocked('Archivo bloqueado')):
+            with self.assertRaises(ContentBlocked):
+                project.send(self.case, self.record)
+        self.assertEqual(self.outlook.messages, [])
+        self.assertEqual(self.outlook.send_calls, 0)
+
+    def test_enlace_no_autorizado_en_firma_impide_enviar(self):
+        def display(message):
+            message.HTMLBody = '<a href="https://externo.example.test/">Destino ficticio</a>'
+
+        with patch.object(OutlookMessage, 'Display', display), \
+             patch.dict('os.environ', {'CROWE_TRUSTED_LINK_HOSTS': ''}):
+            with self.assertRaises(ContentBlocked):
+                project.send(self.case, self.record)
+        self.assertEqual(self.outlook.send_calls, 0)
+        with project.db() as db:
+            project.ensure_send_attempts(db)
+        self.assertEqual(self.read_attempts(), [])
 
     def test_fallo_al_crear_intento_impide_llamar_a_send(self):
         with patch.object(project, 'begin_send_attempt', side_effect=sqlite3.OperationalError('No se pudo guardar')):
