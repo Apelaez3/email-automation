@@ -10,7 +10,8 @@ from lxml import etree
 from openpyxl import load_workbook
 
 from circular.mail import GraphError, MailService, email_details, simulate
-from circular.office import ROOT, TYPES, WORD, controls, required_fields, word_parts
+from circular.office import TYPES, WORD, controls, required_fields, word_parts
+from circular.paths import LETTER_TEMPLATES
 from circular.store import Store, case_row, now
 from circular.web import DEMO_REPLY, DEMO_SENDER, SAMPLE, create_app
 from circular.workflow import queue
@@ -146,7 +147,7 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(email["Reply-To"].addresses[0].addr_spec, DEMO_REPLY)
             self.assertEqual(len(list(email.iter_attachments())), 1)
             self.assertEqual(next(email.iter_attachments()).get_payload(decode=True), raw)
-            with ZipFile(ROOT / f"{row['kind']}.docx") as template, ZipFile(BytesIO(raw)) as generated:
+            with ZipFile(LETTER_TEMPLATES / f"{row['kind']}.docx") as template, ZipFile(BytesIO(raw)) as generated:
                 self.assertEqual(template.namelist(), generated.namelist())
                 for name in template.namelist():
                     if name != "word/document.xml":
@@ -171,7 +172,7 @@ class WorkflowTests(unittest.TestCase):
                         if marker is not None:
                             prop.remove(marker)
                 self.assertEqual(etree.tostring(original), etree.tostring(document))
-        with ZipFile(ROOT / "BANCOS.docx") as bank:
+        with ZipFile(LETTER_TEMPLATES / "BANCOS.docx") as bank:
             texts = [text.text for _, part in word_parts(bank) for text in part.iter(WORD + "t")]
             self.assertIn("cuenta[s]", "".join(t or "" for t in texts))
 

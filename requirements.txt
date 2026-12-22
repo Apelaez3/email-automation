@@ -1,9 +1,5 @@
-Flask>=3.1,<4
-openpyxl>=3.1,<4
-lxml>=5,<8
+-r Crowe_Auditoria_V8_7_8_beta/requirements.txt
 requests>=2.32,<3
 Authlib>=1.6,<2
 msal>=1.33,<2
 waitress>=3,<4
-dnspython>=2.6,<3
-pywin32>=306; sys_platform == "win32"

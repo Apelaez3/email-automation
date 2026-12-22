@@ -98,4 +98,4 @@ Con el entorno virtual del proyecto activo, ejecuta:
 python -m unittest discover -s tests -v
 ```
 
-Las pruebas usan datos ficticios, bases temporales y un Outlook simulado. La validación con un buzón de prueba en Outlook clásico para Windows sigue pendiente. Consulta también [`LEEME.txt`](LEEME.txt) para las notas de distribución.
+Las pruebas usan datos ficticios, bases temporales y un Outlook simulado. La validación con un buzón de prueba en Outlook clásico para Windows sigue pendiente.

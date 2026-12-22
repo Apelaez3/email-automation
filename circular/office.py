@@ -3,7 +3,6 @@ from collections import Counter
 from datetime import date, datetime
 from functools import lru_cache
 from io import BytesIO
-from pathlib import Path
 import re
 from zipfile import BadZipFile, ZipFile
 
@@ -13,7 +12,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils.cell import range_boundaries
 from openpyxl.utils.exceptions import InvalidFileException
 
-ROOT = Path(__file__).resolve().parent.parent
+from .paths import LETTER_TEMPLATES
 LETTER_CODES = {
     "CLIENTES": "CXC", "PROVEEDORES": "CXP", "ABOGADOS": "ABO", "BANCOS": "BAN",
     "INVERSIONES": "INV", "SEGUROS": "SEG", "VINCULADOS": "VIN",
@@ -157,7 +156,7 @@ def controls(root):
 
 @lru_cache(maxsize=7)
 def required_fields(kind):
-    with ZipFile(ROOT / f"{kind}.docx") as archive:
+    with ZipFile(LETTER_TEMPLATES / f"{kind}.docx") as archive:
         return Counter(key for _, root in word_parts(archive) for key, _, _ in controls(root))
 
 
@@ -178,7 +177,7 @@ def fill_letter(kind, values):
     if missing:
         raise Issue("Completa los controles de la carta: " + ", ".join(missing))
     output = BytesIO()
-    with ZipFile(ROOT / f"{kind}.docx") as source, ZipFile(output, "w") as target:
+    with ZipFile(LETTER_TEMPLATES / f"{kind}.docx") as source, ZipFile(output, "w") as target:
         changed = {}
         for name, root in word_parts(source):
             fields = list(controls(root))

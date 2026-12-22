@@ -1,0 +1,45 @@
+<meta charset="utf-8"><style>body{font:15px system-ui;background:#eef2f7;color:#18304c;margin:0}header{background:#18304c;color:white;padding:24px 5%}main{padding:25px}table{background:white;border-collapse:collapse;width:100%}td,th{padding:9px;border-bottom:1px solid #ddd}button{padding:9px}section{background:white;padding:20px;margin:15px 0}pre{white-space:pre-wrap}.resumen-conteos tr > :not(:first-child){text-align:right}</style><link rel="stylesheet" href="/static/v81.css"><header><img src="/static/crowe_transparente.png" style="float:left;width:180px;margin:12px 24px 0 0;border-radius:4px"><h1>Circularizaciones | Auditoría</h1>Versión {{ app_version }} · Flujo unificado · Gestión de confirmaciones externas{% include 'access_bar.html' %}</header><main><a href="/confirmaciones?cliente={{k|urlencode}}">Volver a cartas del encargo</a><h2>Seguimiento por encargo</h2><p>{% if edit_id and can_access('edit') %}<a href="{{url_for('editar',id=edit_id)}}">Editar encargo</a> · {% endif %} <a href="/seguimiento?cliente={{k|urlencode}}">Actualizar tablero</a></p><form><select name="cliente"><option value="">Seleccione encargo</option>{% for c in clients %}<option {% if c==k %}selected{% endif %}>{{c}}</option>{% endfor %}</select><button>Consultar</button></form>
+<section aria-label="Estado de sincronización">
+  <h2>Sincronización de Outlook</h2>
+  {% if sync.available %}
+    {% if k and can_access('send') %}<form method="post" action="/sincronizar"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="cliente" value="{{k}}"><button>Sincronizar Outlook ahora</button></form>{% endif %}
+    <p>Sincronización automática cada cinco minutos mientras el aplicativo esté abierto. Las respuestas posibles suspenden recordatorios hasta revisión.</p>
+    {% if sync.history_unavailable %}<p role="status">No se pudo guardar o leer el historial de sincronización en SQLite.</p>{% endif %}
+    {% if sync.latest %}
+      <p>Último ciclo {{'manual' if sync.latest.mode=='manual' else 'automático'}} <strong>{{sync_outcomes[sync.latest.outcome]}}</strong> · {{sync.latest.local_time}}</p>
+      <p>Errores del último ciclo <strong>{{sync.latest.error_count}}</strong>{% if sync.latest.error_type %} · {{error_labels[sync.latest.error_type]}}{% endif %}</p>
+      {% if sync.latest.errors %}
+        <ul>{% for kind,count in sync.latest.errors.items() %}<li>{{sync_errors[kind]}} ({{count}})</li>{% endfor %}</ul>
+      {% endif %}
+      <details><summary>Conteos del último ciclo</summary><ul>
+        {% for kind,count in sync.latest.counts.items() %}<li>{{sync_counts[kind]}} ({{count}})</li>{% endfor %}
+      </ul></details>
+    {% else %}
+      <p>Aún no hay ciclos de sincronización registrados.</p>
+    {% endif %}
+    <p>{% if sync.age %}Último éxito hace {{sync.age}}.{% else %}Aún no hay sincronizaciones exitosas registradas.{% endif %}</p>
+    {% if sync.stale %}<p role="alert" style="background:#fff0cc;color:#6d4000;padding:10px"><strong>Sincronización obsoleta.</strong> Han pasado más de dos intervalos sin un ciclo exitoso.</p>{% endif %}
+  {% else %}
+    <p>La sincronización de Outlook no está disponible en esta plataforma.</p>
+  {% endif %}
+</section>
+<section><div class="metrics">{% for label,v in ziplabels %}<div><small>{{label}}</small><strong>{{v}}</strong></div>{% endfor %}<div><small>Tasa de respuesta</small><strong>{{rate}}%</strong></div></div><table class="resumen-conteos"><tr><th>Tipo</th><th>Total</th><th>Enviadas</th><th>Respondidas</th><th>Sin respuesta</th><th>Sin enviar</th></tr>{% for row in by %}<tr>{% for v in row %}<td>{{v}}</td>{% endfor %}</tr>{% endfor %}</table>{% if can_access('download') %}<a href="/informe?cliente={{k|urlencode}}">Exportar Excel</a>{% endif %}</section>{% if k %}<div style="overflow-x:auto"><table><tr><th>ID</th><th>Tipo</th><th>Tercero</th><th>Envío 1</th><th>Envío 2</th><th>Envío 3</th><th>Envíos</th><th>Fecha respuesta</th><th>Estado / acción</th><th>Observación</th></tr>{% for i,d,(e,r,n,b) in rows %}{% set f,o,v=meta.get(i,(r,'','')) %}
+    {% set messages=received.get(i,()) %}
+    {% set suggested=messages|selectattr('tipo','equalto','respuesta')|selectattr('evidencia')|first|default(none) %}
+    <tr><td>{{i}}</td><td>{{d['TIPO DE CARTA']}}</td><td>{{d.NombreTercero}}</td>{% for j in range(3) %}<td>{{e[j].fecha|replace('T',' ') if e|length>j else '—'}}</td>{% endfor %}<td>{{e|length}}</td><td>{% if e and can_access('edit') %}<input form="r{{loop.index}}" type="date" name="fecha" value="{{r or (suggested.fecha[:10] if suggested else '')}}" required>{% else %}—{% endif %}</td><td>{{status(e,r,n,b,messages)}}{% if e and n!='Anulada' %}<form id="r{{loop.index}}" method="post" action="{{url_for('respuesta',id=i)}}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="cliente" value="{{k}}"><button>{{'Actualizar fecha' if r else 'Marcar respondida'}}</button></form>{% endif %}<small>{{o}}</small>{% if not r and n!='Anulada' %}<details><summary>Corregir o anular</summary><form method="post" action="{{url_for('correct_recipient',id=i)}}"><input type="hidden" name="_csrf_token" value="{{csrf_token()}}"><input type="hidden" name="cliente" value="{{k}}"><input name="email" value="{{d.CorreoContacto}}"><label><input type="checkbox" name="approve_email" value="1">Autorizo correo sospechoso o DNS no verificable</label><button name="action" value="edit">Corregir correo</button><button name="action" value="cancel" onclick="return confirm('¿Eliminar o anular registro?')">{{'Anular' if e else 'Eliminar'}}</button></form></details>{% endif %}</td>
+    <td>{{n|replace(v,'') if v else n}}<br>{{d.CorreoContacto}}<p class="error">{{email_issue(d.CorreoContacto,approved=d.get('_correo_autorizado')==d.CorreoContacto)}}</p>
+    {% if v and can_access('download') %}<br>{{f|replace('T',' ')}} · Remitente sin registrar · <a href="{{url_for('evidence_file',id=i,name=v)}}">Consultar respuesta anterior (.msg)</a>{% endif %}
+    {% if messages %}
+    <ul>
+      {% for message in messages %}
+      <li>{{received_labels[message.tipo]}} · {{message.fecha|replace('T',' ')}} · {{message.remitente}}
+        {% if message.evidencia and can_access('download') %}
+        · <a href="{{url_for('evidence_file',id=i,name=message.evidencia)}}">Consultar correo (.msg)</a>
+        {% elif not message.evidencia %}
+        · Evidencia pendiente de archivo
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% for x in e %}{% if x.evidencia and can_access('download') %}<br><a href="{{url_for('evidence_file',id=i,name=x.evidencia)}}">Evidencia envío {{loop.index}}</a>{% endif %}{% endfor %}</td></tr>{% endfor %}</table></div>{% endif %}</main>

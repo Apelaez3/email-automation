@@ -11,7 +11,7 @@ Aplicación web en español para preparar, enviar y seguir confirmaciones de **C
 
 ## Instalación local por auditor
 
-Cada auditor necesita una copia completa de la carpeta del proyecto, un navegador y **Python 3.11 o posterior**. Mantén `requirements.txt`, la carpeta `circular/`, las plantillas Word y el Excel de ejemplo en la misma carpeta del proyecto. El entorno de Python se crea en cada equipo.
+Cada auditor necesita una copia completa del repositorio, un navegador y **Python 3.11 o posterior**. El entorno de Python se crea en cada equipo.
 
 ### macOS y Linux
 
@@ -79,6 +79,13 @@ En **Preparar envío**, quien administra la auditoría puede completar los **Dat
 4. Cambia a **Mateo Ruiz** para retomar un caso. Revisa los correos y anexos, registra los saldos y la conclusión, confirma la suficiencia de la evidencia y cierra el caso. **Inés Torres** tiene acceso de preparación. Desde **Seguimiento**, exporta a Excel y verifica el responsable, el estado, la última gestión, la próxima acción y la referencia a la evidencia.
 
 ## Arquitectura
+
+| Carpeta | Contenido |
+| --- | --- |
+| `circular/` | Aplicación web para demostración y Graph, con sus pantallas, flujo y Excel ficticio en `recursos/`. |
+| `Crowe_Auditoria_V8_7_8_beta/` | Edición local para Outlook clásico y encuestas, con sus iniciadores, plantillas HTML, Excel base y las siete plantillas Word que usan ambas aplicaciones. Esta carpeta se puede distribuir completa para abrir la beta por separado. |
+| `data/` | Bases SQLite locales, evidencias y otros datos de ejecución. Git ignora esta carpeta. |
+| `docs/historico/` | Código de referencia de la V7.3 y notas de distribución anteriores. |
 
 ![Diagrama de arquitectura de Circularización. El navegador usa Flask y Waitress. El flujo procesa Excel y Word y guarda casos y evidencias en SQLite. El correo funciona con bandejas locales en demostración o con Microsoft Graph y Exchange Online en el piloto.](docs/arquitectura.png)
 

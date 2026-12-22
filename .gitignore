@@ -1,4 +1,6 @@
 .venv/
+.venv-mac/
+.buildvenv/
 __pycache__/
 data/
 .env
@@ -6,3 +8,9 @@ data/
 Crowe_Auditoria_V8_7_8_beta/primer-administrador.txt
 Crowe_Auditoria_V8_7_8_beta/prueba.sqlite*
 Crowe_Auditoria_V8_7_8_beta/evidencias/
+Crowe_Auditoria_V8_7_8_beta/build/
+Crowe_Auditoria_V8_7_8_beta/dist/
+Crowe_Auditoria_V8_7_8_beta/CroweAuditoria.spec
+Crowe_Auditoria_V8_7_8_beta/.inicio-windows.lock
+Crowe_Auditoria_V8_7_8_beta/registro_aplicativo*.log
+Crowe_Auditoria_V8_7_8_beta/telemetria.jsonl*

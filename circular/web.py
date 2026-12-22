@@ -26,8 +26,9 @@ from werkzeug.exceptions import Forbidden, NotFound
 from werkzeug.utils import secure_filename
 
 from .mail import Graph, GraphError, MailService, simulate
-from .office import (DATES, LETTER_DEFAULTS, ROOT, THIRD_FIELDS, TYPES, Issue, address, export_rows,
+from .office import (DATES, LETTER_DEFAULTS, THIRD_FIELDS, TYPES, Issue, address, export_rows,
                      office_zip, read_date, with_letter_defaults, worksheet_rows)
+from .paths import DEMO_SAMPLE, ROOT
 from .store import Store, case_row, event, now, uid
 from .workflow import (ACTIONS, CATEGORIES, DOCX, OUT_KINDS, OUT_STATES, STATES, add_signed,
                        assessment, authorize, correct_contact, import_rows, letter_filename,
@@ -36,7 +37,7 @@ from .workflow import (ACTIONS, CATEGORIES, DOCX, OUT_KINDS, OUT_STATES, STATES,
 
 LOG = logging.getLogger(__name__)
 LOCAL = ZoneInfo("America/Bogota")
-SAMPLE = ROOT / "Muestra ficticia.xlsx"
+SAMPLE = DEMO_SAMPLE
 DEMO_USERS = {"laura": "Laura Méndez", "mateo": "Mateo Ruiz", "ines": "Inés Torres"}
 DEMO_SENDER = "equipo-auditor@demo.invalid"
 DEMO_REPLY = "confirmaciones@demo.invalid"
